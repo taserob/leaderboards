@@ -1,12 +1,12 @@
-use arena.kit (dice, fold)
-use std.rt (f64_to_int, to_f64, to_usize)
+use arena.kit (fold, lcg32)
+use std.rt (f64_to_int, to_f64, to_u32, to_usize)
 
 pub fn run(seed: Int, n: Int) -> total: Int {
-  d := dice(seed)
+  x := to_u32(seed)
   let un = to_usize(n); let nn = un * un
-  let a = [to_f64((d.roll() >> 8) % 1000) for _ in nn]
-  bt := List.filled(nn, 0.0)
-  for r in un for c in un bt[c * un + r] = to_f64((d.roll() >> 8) % 1000)
+  a := List.filled(nn, 0.0); bt := List.filled(nn, 0.0)
+  for i in nn { x = lcg32(x); a[i] = to_f64((x >> 8u32) % 1000u32) }
+  for r in un for c in un { x = lcg32(x); bt[c * un + r] = to_f64((x >> 8u32) % 1000u32) }
   for r in un {
     let ro = r * un
     for c in un {

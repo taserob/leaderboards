@@ -1,11 +1,11 @@
-use arena.kit (dice)
+use arena.kit (lcg32)
 use std.pqc (sha256_32_in_place, sha256_into)
-use std.rt (to_int, to_u8, to_usize)
+use std.rt (to_int, to_u32, to_u8, to_usize)
 
 pub fn run(seed: Int, n: Int, rounds: Int) -> Int {
-  d := dice(seed)
-  data := Bytes.with_capacity(to_usize(n))
-  for _ in n { data.push(to_u8(d.roll() >> 24)) }
+  x := to_u32(seed)
+  data := List.filled(to_usize(n), 0u8)
+  for i in #data { x = lcg32(x); data[i] = to_u8(x >> 24u32) }
   var h[32]: U8
   sha256_into(data, inout h)
   for _ in rounds { sha256_32_in_place(inout h) }

@@ -1,13 +1,16 @@
-use arena.kit (MASK, dice, fnv_bytes)
+use arena.kit (MASK, fnv_bytes, lcg32)
 use std.collections (BinaryHeap)
-use std.rt (to_int, to_u8, to_usize)
+use std.rt (to_int, to_u32, to_u8, to_usize)
 
 pub fn run(seed: Int, n: Int) -> Int {
-  d := dice(seed)
+  x := to_u32(seed)
   let un = to_usize(n)
-  data := Bytes.with_capacity(un)
+  data := List.filled(un, 0u8)
   var counts[16], parent[32], bits[16], size[16], width
-  for _ in n { let b = to_usize((d.roll() & d.roll()) >> 28); data.push(to_u8(b)); counts[b]++ }
+  for i in un {
+    let a = lcg32(x); x = lcg32(a)
+    let b = to_usize((a & x) >> 28u32); data[i] = to_u8(b); counts[b]++
+  }
 
   // Low 5 bits break ties by creation order; leaves are symbols 0..15.
   q := BinaryHeap.with_capacity.[Int](16, true)
@@ -27,8 +30,8 @@ pub fn run(seed: Int, n: Int) -> Int {
   packed := Bytes.with_capacity(un + 3)
   var hold, held
   for i in un {
-    let s = to_usize(data[i])
-    hold = (hold << size[s]) | bits[s]; held += size[s]
+    let s = to_usize(data[i]); let z = size[s]
+    hold = (hold << z) | bits[s]; held += z
     if held >= 16 {
       held -= 16
       packed.push(to_u8(hold >> (held + 8))); packed.push(to_u8(hold >> held))
@@ -40,7 +43,7 @@ pub fn run(seed: Int, n: Int) -> Int {
   let answer = (fnv_bytes(packed) ^ to_int(total)) & MASK
 
   // Expand each code to its range of lookahead prefixes for single-lookup decode.
-  var lookup[32768]: U8
+  lookup := List.filled(32768, 0u8)
   for i in 16usize {
     if counts[i] == 0 continue
     let span = 1usize << to_usize(width - size[i])

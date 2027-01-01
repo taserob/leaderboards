@@ -16,7 +16,9 @@ impl Dice {
   }
 
   pub fn push_word(inout self, inout out: Bytes) {
-    for _ in 3 + (self.roll() >> 30) { out.push(to_u8(97 + ((self.roll() >> 24) & 15))) }
+    x := lcg32(to_u32(self.x))
+    for _ in to_int(x >> 30u32) + 3 { x = lcg32(x); out.push(to_u8(((x >> 24u32) & 15u32) + 97u32)) }
+    self.x = to_int(x)
   }
 
   pub fn word(inout self) -> String {

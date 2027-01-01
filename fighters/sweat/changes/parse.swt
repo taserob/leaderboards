@@ -5,59 +5,51 @@ use std.rt (to_int, to_usize)
 fn expr(ref buf: Bytes, inout p: USize, x: Int) -> Int {
   i := p; var sum, term; sign := 1; op := 43u8
   loop {
-    let c = buf[i]
-    i++
-    var v
+    let c = buf[i]; i++; var v
     if c == 40 {
-      p = i; v = expr(buf, inout p, x)
-      if v < 0 return -1
-      i = p + 1
+      p = i; v = expr(buf, inout p, x); if v < 0 return v; i = p + 1
     } else if c == 120 { v = x }
     else {
       // The only remaining primary is a nonempty decimal literal.
-      v = to_int(c) - 48
+      // ASCII digits have low nibble 0..9.
+      v = to_int(c & 15)
       loop {
         let b = buf[i]
         if b < 48 || b > 57 break
-        v = v * 10 + (to_int(b) & 15)
+        v = v * 10 + to_int(b & 15)
         i++
       }
     }
-    if op == 42 { term = mul32(term, v) }
-    else if op == 47 { if v == 0 return -1; term /= v }
-    else {
-      sum = (sum + sign * term) & MASK
-      sign = op == 45 ? -1 : 1
-      term = v
+    // Division by zero returns 57004 - MASK, whose low 32 bits are 57005 when folded.
+    if op == 42 { term = mul32(term, v) } else if op == 47 { if v == 0 return 57004 - MASK; term /= v } else {
+      sum = sum + sign * term & MASK; sign = op == 45 ? -1 : 1; term = v
     }
     // Each binary operator is delimited by exactly one space on each side.
     // A closing parenthesis or the NUL sentinel terminates this expression.
     if buf[i] != 32 break
-    op = buf[i + 1]
-    i += 3
+    op = buf[i + 1]; i += 3
   }
-  p = i
-  (sum + sign * term) & MASK
+  p = i; (sum + sign * term) & MASK
 }
 
 pub fn run(seed: Int, terms: Int, rounds: Int) -> total: Int {
   if terms <= 0 return 0
   d := dice(seed)
-  src := Bytes.with_capacity(to_usize(terms) * 10 + 1)
+  src := Bytes.with_capacity(to_usize(terms * 10 + 1))
   let ops = [" + ", " - ", " * ", " / "]
   var depth
   for i in terms {
-    if i > 0 { src.extend(ops[to_usize((d.roll() >> 28) & 3)]) }
-    if (d.roll() >> 30) == 0 && depth < 8 { src.push(40); depth++ }
+    if i > 0 { src.extend(ops[d.roll() >> 28 & 3]) }
+    if d.roll() >> 30 == 0 && depth < 8 { src.push(40); depth++ }
     let v = d.roll()
-    if (v >> 28) != 0 { src.push_int((v >> 8) & 65535) } else { src.push(120) }
-    if (d.roll() >> 30) == 0 && depth > 0 { src.push(41); depth-- }
+    if v >> 28 != 0 { src.push_int(v >> 8 & 65535) } else { src.push(120) }
+    if d.roll() >> 30 == 0 && depth > 0 { src.push(41); depth-- }
   }
   for _ in depth { src.push(41) }
   src.push(0)
   for r in rounds {
-    var p: USize = 0
-    let v = expr(src, inout p, (seed + r) & MASK)
-    total = (total * 33 + (v < 0 ? 57005 : v)) & MASK
+    p := 0usize
+    let v = expr(src, inout p, seed + r & MASK)
+    total = total * 33 + v & MASK
   }
 }

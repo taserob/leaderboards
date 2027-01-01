@@ -1,33 +1,30 @@
-use arena.kit (MASK, lcg, mul32)
-use std.rt (to_int, to_u32, to_usize, wrapping_add, wrapping_mul)
+use arena.kit (MASK, lcg32)
+use std.collections (sort_u32s)
+use std.rt (to_int, to_u32, to_usize, wrapping_mul)
 
-// FNV-1a byte: h = (h ^ byte) * 16777619, reading the low byte of w.
-@inline(always)
-fn fnv_b(h: U32, w: Int) -> U32 { wrapping_mul(h ^ to_u32(w & 255), 16777619) }
-
-// Like fnv_b, but zero bytes are padding and leave h unchanged.
-@inline(always)
-fn fnv_o(h: U32, w: Int) -> U32 {
-  let b = to_u32(w & 255)
-  wrapping_mul(h ^ b, wrapping_add(1, wrapping_mul(to_u32(b != 0), 16777618)))
-}
-
-@inline(always)
-fn fnv_word(w: Int) -> Int {
-  h := fnv_b(fnv_b(fnv_b(2166136261, w >> 40), w >> 32), w >> 24)
-  to_int(fnv_o(fnv_o(fnv_o(h, w >> 16), w >> 8), w))
+// A key holds the letters as nibbles, first letter highest, then the length.
+@inline(never)
+fn fnv_key(key: U32) -> Int {
+  var h = 2166136261u32; var k = key
+  for _ in to_int(key & 7u32) { h = wrapping_mul(h ^ (((k >> 23u32) & 15u32) + 97u32), 16777619u32); k = k << 4u32 }
+  to_int(h)
 }
 
 pub fn run(seed: Int, n: Int) -> total: Int {
-  x := seed & MASK
-  var counts = Map[Int, U32].with_capacity(to_usize(n) * 4 / 5 + 512)
-  for _ in n {
-    x = lcg(x); let k = 3 + (x >> 30)
-    var w
-    for _ in k { x = lcg(x); w = (w << 8) | (97 + ((x >> 24) & 15)) }
-    counts.update(w << (48 - k * 8), 0, fn(c) c + 1)
+  x := to_u32(seed)
+  keys := List.filled(to_usize(n), 0u32)
+  for i in #keys {
+    x = lcg32(x); let k = (x >> 30u32) + 3u32
+    var w = 0u32
+    for _ in to_int(k) { x = lcg32(x); w = ((x >> 24u32) & 15u32) | (w << 4u32) }
+    keys[i] = (w << (27u32 - 4u32 * k)) | k
   }
-  let ks = counts.keys()
-  for i, c in counts.values() { total += mul32(fnv_word(ks[i]), to_int(c).square()) }
-  total = (total ^ to_int(#ks)) & MASK
+  sort_u32s(inout keys)
+  keys.push(0u32)
+  var run, distinct
+  for i in #keys - 1 {
+    run++
+    if keys[i + 1] != keys[i] { total += fnv_key(keys[i]) * run * run & MASK; distinct++; run = 0 }
+  }
+  total = (total ^ distinct) & MASK
 }
