@@ -19,9 +19,5 @@ RUN arch="$(uname -m)"; case "$arch" in x86_64|amd64) t=x86_64 ;; *) t=aarch64 ;
 FROM debian:trixie-slim AS sweat-dev
 COPY --from=toolchain /out/sweat /usr/local/bin/sweat
 
-FROM debian:trixie-slim AS rel-dev
-COPY --from=toolchain /out/sweatrel /usr/local/bin/sweatrel
-
-FROM debian:trixie-slim AS rel-app
 
 FROM debian:trixie-slim AS sweat-app
