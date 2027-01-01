@@ -23,22 +23,16 @@ use arena.trees
 use arena.vm
 use arena.words
 use std.io (BufReader, StackBufWriter)
-use std.rt (to_int, to_u8, zeroed_bytes)
+use std.strings (split_ascii_whitespace)
+use std.rt (to_u8, zeroed_bytes)
 
 fn main() io {
   r := BufReader.with_capacity(0, 128); out := StackBufWriter.new(1); buf := zeroed_bytes(128)
-  loop {
-    let n = r.read_until_into(10, inout buf) else 0
-    if n == 0 break
-    var p: USize = 0
-    while p < n && buf[p] > 32 p++
-    if p == 0 continue
-    let job = String.from_bytes_range(buf, 0, p)
+  for line in r.lines() {
+    var f = split_ascii_whitespace(line)
+    let job = f.next() else { continue }
     var g[3]
-    for k in 3usize {
-      while p < n && buf[p] <= 32 p++
-      while p < n && buf[p] in 48..=57 { g[k] = g[k] * 10 + to_int(buf[p]) - 48; p++ }
-    }
+    for k in 3usize { g[k] = f.next().unwrap_or("0").parse_int() else 0 }
     let a = g[0]; let b = g[1]; let c = g[2]
     let ans = match job {
       "mix" { mix.run(a, b) }

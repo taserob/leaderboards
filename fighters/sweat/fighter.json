@@ -29,6 +29,30 @@
       "ships": [
         "build/release/arena"
       ]
+    },
+    "rel": {
+      "name": "rel",
+      "how": "Released Sweat 1.3.2 (baseline, experimental skin)",
+      "tools": [
+        "sweatrel"
+      ],
+      "version": "sweatrel --version",
+      "says": "sweat ",
+      "fetch": null,
+      "packages": null,
+      "dev": {
+        "check": null,
+        "build": "mkdir -p build/dev && sweatrel build . --no-opt --incremental --cache-dir build/cache -o build/dev/arena",
+        "run": "build/dev/arena",
+        "test": "sweatrel test . --no-opt --incremental --cache-dir build/cache"
+      },
+      "release": {
+        "build": "mkdir -p build/release && sweatrel build . --release --strip --strip-syms --cache-dir build/cache -o build/release/arena",
+        "run": "build/release/arena"
+      },
+      "ships": [
+        "build/release/arena"
+      ]
     }
   }
 }

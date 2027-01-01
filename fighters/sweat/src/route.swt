@@ -1,40 +1,65 @@
-use arena.kit (MASK, fold, lcg)
-use std.collections (BinaryHeap)
-use std.rt (to_int, to_u32, to_u64, to_usize, wrapping_add)
+use arena.kit (fold, lcg32)
+use std.rt (to_int, to_u32, to_u64, to_usize, wrapping_add, wrapping_mul, wrapping_sub)
 
-// Each edge packs [12b cost | 20b destination] into one U32.
+// Four random edges per node cost 1..256, plus an implicit chain edge of
+// cost 200 to the next node. Costs fit Dial's 512 circular buckets.
+// Advancing eight LCG rolls is one affine step, so states[i] is the roll
+// state before node i's four edges without storing the edges themselves.
+// Each queue entry packs [node | next] into one U64.
+const NIL: U32 = 0xFFFFFFFF
+
 pub fn run(seed: Int, n: Int) -> total: Int {
-  x := seed & MASK
+  if n <= 0 return 0
   let un = to_usize(n)
-  edges := List.with_capacity.[U32](un * 5)
+  // An affine map is determined by its values at zero and one.
+  zero := 0u32; one := 1u32
+  for _ in 8 { zero = lcg32(zero); one = lcg32(one) }
+  let scale = wrapping_sub(one, zero)
+  x := to_u32(seed)
+  states := List.filled(un, 0u32)
   for i in un {
-    for _ in 4 {
-      x = lcg(x); let to = to_u32(to_usize(x) % un)
-      x = lcg(x); edges.push((to_u32(1 + (x >> 24)) << 20u32) | to)
-    }
-    edges.push((200u32 << 20u32) | (i + 1 == un ? 0u32 : to_u32(i + 1)))
+    states[i] = x
+    x = wrapping_add(wrapping_mul(x, scale), zero)
   }
-  best := List.filled(un, 0xFFFFFFFFu32)
+  best := List.filled(un, NIL)
+  var heads = [NIL; 512]
+  entries := List.with_capacity.[U64](un * 2)
   best[0] = 0u32
-  q := BinaryHeap.with_capacity.[U64](un / 2 + 512, true)
-  var cur = 0u64
-  loop {
-    let far = to_u32(cur >> 24u64); let at = to_usize(cur & 0xFFFFFFu64)
-    if far <= best[at] {
-      let base = at * 5
-      var nxt = 0u64
-      for k in 5usize {
-        let ed = edges[base + k]
-        let to = to_usize(ed & 0xFFFFFu32); let nd = wrapping_add(far, ed >> 20u32)
+  entries.push(to_u64(NIL)); heads[0] = 0u32
+  // The chain reaches every node, so stop after settling each one.
+  left := un
+  var dist: U32 = 0u32
+  while left > 0 {
+    let bucket = to_usize(dist & 511)
+    while heads[bucket] != NIL {
+      let ei = to_usize(heads[bucket])
+      let e = entries[ei]
+      heads[bucket] = to_u32(e)
+      let at = to_usize(e >> 32u64)
+      if best[at] != dist continue
+      left--
+      var y = states[at]
+      for k in 5 {
+        var to: USize = 0
+        var cost: U32 = 0
+        if k == 4 {
+          to = at + 1 == un ? 0usize : at + 1
+          cost = 200
+        } else {
+          y = lcg32(y); to = to_usize(y) % un
+          y = lcg32(y); cost = 1 + (y >> 24)
+        }
+        let nd = dist + cost
         if nd < best[to] {
           best[to] = nd
-          let item = (to_u64(nd) << 24u64) | to_u64(to)
-          if nxt == 0u64 { nxt = item } else { q.push(item) }
+          let idx = #entries
+          let nb = to_usize(nd & 511u32)
+          entries.push((to_u64(to) << 32u64) | to_u64(heads[nb]))
+          heads[nb] = to_u32(idx)
         }
       }
-      if nxt != 0u64 { cur = q.push_pop(nxt); continue }
     }
-    if let e = q.pop() { cur = e } else break
+    dist += 1u32
   }
-  for f in best total = fold(total, to_int(f))
+  for i in un total = fold(total, to_int(best[i]))
 }

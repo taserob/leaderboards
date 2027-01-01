@@ -1,26 +1,47 @@
-use arena.kit (MASK, lcg)
-use std.rt (to_int, to_u32, to_usize)
+use arena.kit (lcg32)
+use std.rt (to_int, to_u32, to_usize, wrapping_add, wrapping_mul)
 
-// Complete binary tree stored level by level with children at 2*i and 2*i+1.
-fn build(seed: Int, size: USize) -> List[U32] {
-  nodes := List.with_capacity.[U32](size)
-  nodes.push(0u32); nodes.push(to_u32(seed & MASK))
-  for i in 1usize..(size / 2) {
-    let x = lcg(to_int(nodes[i]))
-    nodes.push(to_u32(x)); nodes.push(to_u32((x + 1) & MASK))
+// A level of width w occupies [w, 2*w). Store all its left children
+// together, then all its right children, so both passes walk in order.
+fn build(seed: Int, depth: Int, inout nodes: List[U32]) {
+  nodes[1] = to_u32(seed)
+  w := 1usize
+  for _ in depth {
+    let next = w * 2
+    for i in w..next {
+      let x = lcg32(nodes[i])
+      nodes[i + w] = x
+      nodes[i + next] = wrapping_add(x, 1u32)
+    }
+    w = next
   }
-  nodes
 }
 
-fn sum_tree(ref nodes: List[U32], i: USize) -> Int {
-  let c = i * 2
-  if c >= #nodes return to_int(nodes[i])
-  (((sum_tree(nodes, c) * 31) ^ sum_tree(nodes, c + 1)) + to_int(nodes[i])) & MASK
+// Collapse each level into its parents, starting at the leaves.
+@inline(never)
+fn sum_tree(inout nodes: List[U32]) -> U32 {
+  w := #nodes / 4
+  while w > 0 {
+    let next = w * 2
+    for i in w..next {
+      let left = nodes[i + w]; let right = nodes[i + next]
+      nodes[i] = wrapping_add(wrapping_mul(left, 31u32) ^ right, nodes[i])
+    }
+    w /= 2
+  }
+  nodes[1]
 }
 
-pub fn run(seed: Int, depth: Int, rounds: Int) -> total: Int {
+pub fn run(seed: Int, depth: Int, rounds: Int) -> Int {
   let size = 1usize << to_usize(depth + 1)
-  let kept = build(seed, size)
-  for r in rounds total = (total * 33 + sum_tree(build(seed + r, size), 1)) & MASK
-  total = (total ^ sum_tree(kept, 1)) & MASK
+  // The original tree stays alive in kept; temporary trees reuse scratch.
+  kept := List.filled(size, 0u32)
+  scratch := List.filled(size, 0u32)
+  build(seed, depth, inout kept)
+  total := 0u32
+  for r in rounds {
+    build(seed + r, depth, inout scratch)
+    total = wrapping_add(wrapping_mul(total, 33u32), sum_tree(inout scratch))
+  }
+  to_int(total ^ sum_tree(inout kept))
 }

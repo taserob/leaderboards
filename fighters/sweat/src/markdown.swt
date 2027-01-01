@@ -1,6 +1,7 @@
 use arena.kit (Dice, dice, fnv_bytes)
 use std.rt (to_usize)
 
+// Write one Markdown phrase with inline emphasis, code, and escapes.
 fn phrase(inout d: Dice, inout out: Bytes) {
   for i in 3 + (d.roll() >> 29) {
     if i > 0 { out.push(32) }
@@ -11,7 +12,9 @@ fn phrase(inout d: Dice, inout out: Bytes) {
   }
 }
 
-fn inline(ref s: Bytes, a: USize, b: USize, inout out: Bytes) {
+// Render inline Markdown from a byte range into HTML.
+fn element(inout out: Bytes, ref open: String, ref close: String, ref s: Bytes, a: USize, b: USize) {
+  out.extend(open)
   bold := false; code := false; i := a
   while i < b {
     let c = s[i]; i++
@@ -21,45 +24,52 @@ fn inline(ref s: Bytes, a: USize, b: USize, inout out: Bytes) {
     else if c == 38 { out.extend("&amp;") }
     else { out.push(c) }
   }
-}
-
-fn wrap(inout out: Bytes, o: String, c: String, ref s: Bytes, a: USize, b: USize) {
-  out.extend(o); inline(s, a, b, inout out); out.extend(c)
+  out.extend(close)
 }
 
 pub fn run(seed: Int, blocks: Int) -> Int {
   d := dice(seed)
+  // Compose the Markdown source, then parse it line by line.
   s := Bytes.with_capacity(to_usize(blocks) * 40)
   let hashes = ["# ", "## ", "### "]
-  for b in blocks {
-    if b > 0 { s.push(10) }
+  for block in blocks {
+    if block > 0 { s.push(10) }
     let k = d.roll() >> 29
-    if k == 0 { s.extend(hashes[to_usize((d.roll() >> 30) % 3)]); phrase(inout d, inout s) }
-    else if k < 4 { s.extend("- "); phrase(inout d, inout s) }
-    else if k != 4 { phrase(inout d, inout s) }
+    match k {
+      0 { s.extend(hashes[to_usize((d.roll() >> 30) % 3)]); phrase(inout d, inout s) }
+      1 | 2 | 3 { s.extend("- "); phrase(inout d, inout s) }
+      4 { }
+      _ { phrase(inout d, inout s) }
+    }
   }
   let n = #s
   out := Bytes.with_capacity(n * 2)
-  inside := ""
-  var pos: USize = 0
-  while pos <= n {
-    let nl = s.find_byte(10, pos)
-    let end = nl else n
-    let around = s.starts_with_at("- ", pos) ? "ul" : ""
+  let opens = ["", "<ul>\n"]
+  let closes = ["", "</ul>\n"]
+  var inside = 0
+  let heads = ["<h1>", "<h2>", "<h3>"]
+  let tails = ["</h1>\n", "</h2>\n", "</h3>\n"]
+  var pos = 0usize
+  while pos < n {
+    let end = s.find_byte(10, pos) else n
+    let c = s[pos]
+    let around = match c { 45 { 1 } _ { 0 } }
     if around != inside {
-      if inside != "" { out.extend("</{inside}>\n") }
-      if around != "" { out.extend("<{around}>\n") }
+      out.extend(closes[inside])
+      out.extend(opens[around])
       inside = around
     }
-    if around == "ul" { wrap(inout out, "<li>", "</li>\n", s, pos + 2, end) }
-    else if pos < end && s[pos] == 35 {
-      let sp = s.find_byte(32, pos) else end
-      let lv = sp - pos
-      wrap(inout out, "<h{lv}>", "</h{lv}>\n", s, sp + 1, end)
-    } else if pos < end { wrap(inout out, "<p>", "</p>\n", s, pos, end) }
-    if nl is .none break
+    match c {
+      45 { element(inout out, "<li>", "</li>\n", s, pos + 2, end) }
+      35 {
+        let sp = s.find_byte(32, pos) else end
+        let lv = sp - pos - 1
+        element(inout out, heads[lv], tails[lv], s, sp + 1, end)
+      }
+      _ { if pos < end { element(inout out, "<p>", "</p>\n", s, pos, end) } }
+    }
     pos = end + 1
   }
-  if inside != "" { out.extend("</{inside}>\n") }
+  out.extend(closes[inside])
   fnv_bytes(out)
 }

@@ -10,7 +10,7 @@ pub fn run(seed: Int, n: Int) -> Int {
   for _ in n { let b = to_usize((d.roll() & d.roll()) >> 28); data.push(to_u8(b)); counts[b]++ }
 
   // Low 5 bits break ties by creation order; leaves are symbols 0..15.
-  var q: BinaryHeap[Int] = BinaryHeap.with_capacity(16, true)
+  q := BinaryHeap.with_capacity.[Int](16, true)
   for i in 16usize { if counts[i] > 0 { q.push((counts[i] << 5) | to_int(i)) } }
   node := 16
   while #q > 1 {
@@ -26,38 +26,38 @@ pub fn run(seed: Int, n: Int) -> Int {
 
   packed := Bytes.with_capacity(un + 3)
   var hold, held
-  for b = data {
-    let s = to_usize(b)
+  for i in un {
+    let s = to_usize(data[i])
     hold = (hold << size[s]) | bits[s]; held += size[s]
     if held >= 16 {
       held -= 16
       packed.push(to_u8(hold >> (held + 8))); packed.push(to_u8(hold >> held))
-      hold = hold & ((1 << held) - 1)
     }
   }
   let total = #packed * 8 + to_usize(held)
-  if held >= 8 { held -= 8; packed.push(to_u8(hold >> held)); hold = hold & ((1 << held) - 1) }
+  if held >= 8 { held -= 8; packed.push(to_u8(hold >> held)) }
   if held > 0 { packed.push(to_u8(hold << (8 - held))) }
   let answer = (fnv_bytes(packed) ^ to_int(total)) & MASK
 
   // Expand each code to its range of lookahead prefixes for single-lookup decode.
-  let limit = 1usize << to_usize(width)
-  lookup := List.filled(limit, 0)
+  var lookup[32768]: U8
   for i in 16usize {
     if counts[i] == 0 continue
     let span = 1usize << to_usize(width - size[i])
-    let base = to_usize(bits[i]) * span; let entry = (size[i] << 4) | to_int(i)
+    let base = to_usize(bits[i]) * span; let entry = to_u8((size[i] << 4) | to_int(i))
     for j in span lookup[base + j] = entry
   }
-  for _ in 3 { packed.push(0) }
-  let mask = limit - 1
+  packed.extend(b"\0\0\0")
+  let mask = ((1usize << to_usize(width)) - 1) & 32767usize
+  let shift = (64 - width) & 63
   var p: USize = 0
   hold = 0; held = 0
   for i in un {
-    if held < width { hold = ((hold & 0xFFFF) << 16) | (to_int(packed[p]) << 8) | to_int(packed[p + 1]); p += 2; held += 16 }
-    let code = lookup[to_usize(hold >> (held - width)) & mask]
-    if (code & 15) != to_int(data[i]) return 0
-    held -= code >> 4
+    if held < width { hold = hold | (to_int(packed[p]) << (56 - held)) | (to_int(packed[p + 1]) << (48 - held)); p += 2; held += 16 }
+    let code = lookup[to_usize(hold >> shift) & mask]
+    if (code & 15) != data[i] return 0
+    let len = to_int(code) >> 4
+    hold = hold << (len & 63); held -= len
   }
   p * 8 - to_usize(held) == total ? answer : 0
 }

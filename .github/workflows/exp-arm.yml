@@ -1,0 +1,37 @@
+# EXPERIMENTAL, exp/* branches of the taserob fork only. Real Neoverse-N2 numbers for
+# unreleased Sweat builds, paired with rivals on the same machine. Never for upstream.
+name: Exp ARM
+on:
+  push:
+    branches: ['exp/**']
+    paths: ['fighters/**', '.github/workflows/exp-arm.yml', '.github/exp-who']
+permissions:
+  contents: read
+concurrency:
+  group: exp-arm-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+jobs:
+  fight:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 300
+    steps:
+      - run: lscpu | sed -n 's/^Model name: *//p'; nproc
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fight
+        run: |
+          set -o pipefail
+          read -r rounds who < .github/exp-who
+          python3 arena.py fight $who --docker --rounds "$rounds" --all-must-show --out exp.json | tee result.md
+      - if: always()
+        run: if [ -f result.md ]; then cat result.md >> "$GITHUB_STEP_SUMMARY"; fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: exp-numbers
+          path: exp.json
+          if-no-files-found: warn
+          retention-days: 14

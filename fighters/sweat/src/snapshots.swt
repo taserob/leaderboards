@@ -1,44 +1,53 @@
-use arena.kit (MASK, fold, lcg)
-use std.rt (to_int, to_u32, to_u64, to_usize)
+use arena.kit (lcg32, fold)
+use std.rt (to_int, to_u32, to_usize)
 
-// Each node packs [20b key | 22b left | 22b right] into one U64; index 0 is nil.
+// A child link is written once. Its index is the first version that
+// contains it, so bounding the traversal recovers each earlier tree.
+struct Node {
+  key: Int
+  left: USize = 0
+  right: USize = 0
+}
+
+@inline(always)
+fn seek(ref nodes: List[Node], near: USize, far: USize, key: Int, version: USize) -> USize {
+  at := near
+  if at == 0 || at > version at = far
+  if at == 0 || at > version at = 1
+  loop {
+    let node = nodes[at]
+    if node.key == key return at
+    let next = key < node.key ? node.left : node.right
+    if next == 0 || next > version return at
+    at = next
+  }
+}
+
 pub fn run(seed: Int, n: Int) -> total: Int {
-  x := seed & MASK
-  let un = to_usize(n)
-  nodes := List.with_capacity.[U64](un * 20 + 1); nodes.push(0u64)
-  versions := List.with_capacity.[U32](un)
-  var path[64]: USize
-  var tree: USize = 0
-  for _ in n {
-    x = lcg(x); let key = x >> 12
-    cur := tree; found := false; var plen: USize = 0
-    while cur != 0 {
-      let node = nodes[cur]; let k = to_int(node >> 44u64)
-      if key == k { found = true; break }
-      path[plen] = cur; plen++
-      cur = to_usize((node >> (key < k ? 22u64 : 0u64)) & 0x3FFFFFu64)
+  x := to_u32(seed)
+  nodes := List.filled(to_usize(n) + 1, Node(key: 0))
+  // The first key in a prefix interval is on every search path into it.
+  var first[2048]: USize
+  var broad[128]: USize
+  for i in 1usize..#nodes {
+    x = lcg32(x); let key = to_int(x >> 12)
+    let slot = to_usize(key >> 9)
+    let block = slot >> 4
+    if i > 1 {
+      let parent = seek(nodes, first[slot], broad[block], key, i - 1)
+      let old = nodes[parent].key
+      if key == old continue
+      if key < old { nodes[parent].left = i } else { nodes[parent].right = i }
     }
-    if !found {
-      child := #nodes; nodes.push(to_u64(key) << 44u64)
-      while plen > 0 {
-        plen--
-        let old = nodes[path[plen]]; let sh = key < to_int(old >> 44u64) ? 22u64 : 0u64
-        let id = #nodes
-        nodes.push(old ^ ((((old >> sh) & 0x3FFFFFu64) ^ to_u64(child)) << sh))
-        child = id
-      }
-      tree = child
-    }
-    versions.push(to_u32(tree))
+    nodes[i].key = key
+    if first[slot] == 0 first[slot] = i
+    if broad[block] == 0 broad[block] = i
   }
   for _ in n {
-    x = lcg(x); cur := to_usize(versions[to_usize(x % n)])
-    x = lcg(x); let key = x >> 12
-    var last
-    while cur != 0 && last != key {
-      let node = nodes[cur]; last = to_int(node >> 44u64)
-      cur = to_usize((node >> (key < last ? 22u64 : 0u64)) & 0x3FFFFFu64)
-    }
-    total = fold(total, last)
+    x = lcg32(x); let version = to_usize(x) % to_usize(n) + 1
+    x = lcg32(x); let key = to_int(x >> 12)
+    let slot = to_usize(key >> 9)
+    let at = seek(nodes, first[slot], broad[slot >> 4], key, version)
+    total = fold(total, nodes[at].key)
   }
 }

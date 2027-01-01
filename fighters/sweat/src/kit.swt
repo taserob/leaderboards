@@ -1,4 +1,4 @@
-use std.rt (to_int, to_u8, wrapping_mul)
+use std.rt (to_int, to_u32, to_u8, wrapping_add, wrapping_mul)
 
 pub const MASK: Int = 0xFFFFFFFF
 
@@ -11,7 +11,7 @@ pub fn dice(seed: Int) -> Dice { Dice(x: seed & MASK) }
 impl Dice {
   @inline(always)
   pub fn roll(inout self) -> Int {
-    self.x = (self.x * 1664525 + 1013904223) & MASK
+    self.x = lcg(self.x)
     self.x
   }
 
@@ -26,17 +26,18 @@ impl Dice {
   }
 }
 
+// The dice and the packed U32 jobs use the same modulo-2^32 sequence.
 @inline(always)
-pub lcg x = (x * 1664525 + 1013904223) & MASK
+pub fn lcg32(x: U32) -> U32 { wrapping_add(wrapping_mul(x, 1664525u32), 1013904223u32) }
 
 @inline(always)
-pub fold(a, v) = (a * 31 + v) & MASK
+pub lcg x = to_int(lcg32(to_u32(x)))
 
 @inline(always)
-pub mul32(a, b) = wrapping_mul(a, b) & MASK
+pub fn fold(a: Int, v: Int) -> Int { wrapping_add(wrapping_mul(a, 31), v) & MASK }
 
 @inline(always)
-pub rotl32(x, n) = ((x << n) | (x >> (32 - n))) & MASK
+pub fn mul32(a: Int, b: Int) -> Int { wrapping_mul(a, b) & MASK }
 
 pub fn fnv_bytes(ref data: Bytes) -> h: Int = 2166136261 {
   for b = data h = ((h ^ to_int(b)) * 16777619) & MASK

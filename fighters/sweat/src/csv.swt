@@ -1,4 +1,4 @@
-use arena.kit (MASK, dice, fold)
+use arena.kit (dice, fold)
 use std.csv (CsvReader, format_field)
 use std.rt (to_int, to_usize)
 
@@ -8,19 +8,20 @@ pub fn run(seed: Int, n: Int) -> total: Int {
   s := Bytes.from_string("city,note,amount\n")
   for _ in n {
     let city = cities[to_usize(d.roll() >> 30)]
-    let quoted = (d.roll() >> 31) == 1
+    let quoted = d.roll() >> 31 == 1
     let w = d.word()
     let note = format_field(quoted ? "{w}, \"{d.word()}\"" : w)
-    let amt = d.roll() >> 20
+    let a = d.roll() >> 20
+    let amt = "{a}"
     s.extend("{city},{note},{amt}\n")
   }
   rd := CsvReader.from_bytes(s)
   let _ = rd.skip_row()
   sums := List.filled(4, 0)
-  for _ in n {
-    if rd.next_row() is .some(row) {
-      let amt = row[2].parse_int() else 0
-      for c in 4usize { if cities[c] == row[0] sums[c] = (sums[c] + amt + to_int(#row[1])) & MASK }
+  for _ in 1..=n {
+    if let row = rd.next_row() {
+      let amt = row[2].parse_int() else { continue }
+      for c in 4usize { if cities[c] == row[0] sums[c] += amt + to_int(#row[1]) }
     }
   }
   for v in sums total = fold(total, v)

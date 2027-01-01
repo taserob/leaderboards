@@ -1,34 +1,33 @@
 use arena.kit (MASK, lcg, mul32)
 use std.rt (to_int, to_u32, to_usize, wrapping_add, wrapping_mul)
 
+// FNV-1a byte: h = (h ^ byte) * 16777619, reading the low byte of w.
 @inline(always)
-fn fnv_b(h: U32, w: Int) -> U32 { wrapping_mul(h ^ (to_u32(w) & 255u32), 16777619u32) }
+fn fnv_b(h: U32, w: Int) -> U32 { wrapping_mul(h ^ to_u32(w & 255), 16777619) }
 
+// Like fnv_b, but zero bytes are padding and leave h unchanged.
 @inline(always)
 fn fnv_o(h: U32, w: Int) -> U32 {
-  let b = to_u32(w) & 255u32
-  wrapping_mul(h ^ b, wrapping_add(1u32, wrapping_mul(to_u32(b != 0u32), 16777618u32)))
+  let b = to_u32(w & 255)
+  wrapping_mul(h ^ b, wrapping_add(1, wrapping_mul(to_u32(b != 0), 16777618)))
 }
 
 @inline(always)
 fn fnv_word(w: Int) -> Int {
-  h := fnv_b(fnv_b(fnv_b(2166136261u32, w >> 40), w >> 32), w >> 24)
+  h := fnv_b(fnv_b(fnv_b(2166136261, w >> 40), w >> 32), w >> 24)
   to_int(fnv_o(fnv_o(fnv_o(h, w >> 16), w >> 8), w))
 }
 
 pub fn run(seed: Int, n: Int) -> total: Int {
   x := seed & MASK
-  var counts: Map[Int, U32] = Map.with_capacity(to_usize(n) * 4 / 5 + 512)
+  var counts = Map[Int, U32].with_capacity(to_usize(n) * 4 / 5 + 512)
   for _ in n {
     x = lcg(x); let k = 3 + (x >> 30)
     var w
     for _ in k { x = lcg(x); w = (w << 8) | (97 + ((x >> 24) & 15)) }
-    counts.update(w << (48 - k * 8), 0u32, fn(c) c + 1u32)
+    counts.update(w << (48 - k * 8), 0, fn(c) c + 1)
   }
-  let ks = counts.keys(); let vs = counts.values()
-  for i in #ks {
-    let w = ks[i]; let c = to_int(vs[i])
-    total = (total + mul32(fnv_word(w), c * c)) & MASK
-  }
+  let ks = counts.keys()
+  for i, c in counts.values() { total += mul32(fnv_word(ks[i]), to_int(c).square()) }
   total = (total ^ to_int(#ks)) & MASK
 }

@@ -1,34 +1,36 @@
-use arena.kit (MASK, dice, lcg, mul32, rotl32)
-use std.rt (to_usize)
+use arena.kit (lcg32)
+use std.rt (rotl, to_int, to_u32, to_usize, wrapping_add, wrapping_mul)
 
-enum Shape {
-  adder(Int)
-  scaler(Int)
-  turner(Int)
-  counter(Int)
+struct Shape {
+  kind: U32
+  state: U32
 }
 
 impl Shape {
+  // Select this object's state and return value by kind.
   @inline(always)
-  fn hit(inout self, x: Int) -> Int {
-    match self {
-      .adder(s) { let st = (s + x) & MASK; self = .adder(st); st >> 3 }
-      .scaler(s) { let st = ((s ^ x) * 31) & MASK; self = .scaler(st); st >> 5 }
-      .turner(s) { let st = (rotl32(s, 5) + x) & MASK; self = .turner(st); st }
-      .counter(s) { let st = (s + 1) & MASK; self = .counter(st); mul32(st, x) }
-    }
+  fn hit(inout self, x: U32) -> U32 {
+    let s = self.state
+    let k = to_usize(self.kind)
+    let add = wrapping_add(s, x)
+    let scale = wrapping_mul(s ^ x, 31u32)
+    let turn = wrapping_add(rotl(s, 5u32), x)
+    let count = wrapping_add(s, 1u32)
+    let states = [add, scale, turn, count]
+    let values = [add >> 3, scale >> 5, turn, wrapping_mul(count, x)]
+    self.state = states[k]
+    values[k]
   }
 }
 
 pub fn run(seed: Int, steps: Int) -> Int {
-  d := dice(seed)
-  all := [Shape.adder(0); 1024]
+  x := to_u32(seed)
+  all := [Shape(kind: 0, state: 0); 1024]
   for i in 1024usize {
-    let r = d.roll()
-    all[i] = [Shape.adder(r), .scaler(r), .turner(r), .counter(r)][to_usize(r >> 30)]
+    x = lcg32(x)
+    all[i] = Shape(kind: x >> 30, state: x)
   }
-  x := d.x
-  for _ in steps x = lcg(x) ^ all[to_usize((x >> 12) & 1023)].hit(x)
-  for i in 1024usize x = (x * 33 + all[i].hit(1)) & MASK
-  x
+  for _ in steps x = lcg32(x) ^ all[to_usize((x >> 12) & 1023)].hit(x)
+  for i in 1024usize x = wrapping_add(wrapping_mul(x, 33u32), all[i].hit(1))
+  to_int(x)
 }
