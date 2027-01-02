@@ -3,4 +3,21 @@ use std.collections (ByteWriter)
 use std.regex (Regex)
 
 @overflow(wrap)
-pub run(seed, n) -> total = x := raw(seed); out := ByteWriter.with_capacity(u(n) * 21); let tlds = [0x6d6f632eu64, 0x67726f2eu64, 0x74656e2eu64]; for i in n { if i > 0 { out.push_byte(32) }; x = roll(x); let k = x >> 30; x = put(x, inout out); if (k & 1) == 0 { x = roll(x); out.push_u32(x >> 20 & 255) }; if k < 3 { out.push_byte(64); x = put(x, inout out); if k == 2 { out.push_le_bytes(0x7a79782eu64, 4) } else { x = roll(x); out.push_le_bytes(tlds[(x % 3) as USize], 4) } } }; let buf = out.into_bytes(); let re = Regex.compile(r"[a-z]+[0-9]+@[a-z]+\.(?:com|org|net)"); pos := 0usize; while let e = re.find_end_bytes(buf, pos) { total = fold(total, int(e)); pos = e }
+pub fn run(seed: Int, n: Int) -> Int {
+  x := raw(seed); out := ByteWriter.with_capacity(u(n) * 21)
+  let tlds = [0x6d6f632eu64, 0x67726f2eu64, 0x74656e2eu64]
+  for i in n {
+    if i > 0 { out.push_byte(32) }
+    x = roll(x); let k = x >> 30; x = put(x, inout out)
+    if (k & 1) == 0 { x = roll(x); out.push_u32(x >> 20 & 255) }
+    if k < 3 {
+      out.push_byte(64); x = put(x, inout out)
+      if k == 2 { out.push_le_bytes(0x7a79782eu64, 4) }
+      else { x = roll(x); out.push_le_bytes(tlds[(x % 3) as USize], 4) }
+    }
+  }
+  let buf = out.into_bytes(); let re = Regex.compile(r"[a-z]+[0-9]+@[a-z]+\.(?:com|org|net)")
+  pos := 0usize; total := 0
+  while let e = re.find_end_bytes(buf, pos) { total = fold(total, int(e)); pos = e }
+  total
+}

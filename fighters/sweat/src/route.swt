@@ -2,4 +2,22 @@ use arena.kit (fold, raw, roll, u)
 use std.collections (BucketQueue)
 
 @overflow(wrap)
-pub run(seed, n) -> total = if n <= 0 return 0; let un = u(n); let m = 1664525u32; let c = 1013904223u32; x := raw(seed); z := 0u32; o := 1u32; for _ in 8 { z = roll(z); o = roll(o) }; let sc = o - z; st := List.filled(un, 0u32); for i in un { st[i] = x; x *= sc += z }; best := List.filled(un, 0xffffffffu32); best[0] = 0; q := BucketQueue.with_capacity(512, un * 2); q.push(0, 0); left := un; while left > 0 { let p = q.pop_packed(); let d = raw(p >> 32); let at = u(raw(p)); if best[at] != d continue; left--; y := st[at]; for _ in 4 { y *= m += c; let to = (y as USize) % un; y *= m += c; let nd = d + 1 + (y >> 24); if nd < best[to] { best[to] = nd; q.push(nd, raw(to)) } }; let nx = at + 1 == un ? 0usize : at + 1; let nd = d + 200; if nd < best[nx] { best[nx] = nd; q.push(nd, raw(nx)) } }; for d in best total = fold(total, d as Int)
+pub fn run(seed: Int, n: Int) -> Int {
+  if n <= 0 { return 0 }
+  let un = u(n); let m = 1664525u32; let c = 1013904223u32; x := raw(seed); z := 0u32; o := 1u32
+  for _ in 8 { z = roll(z); o = roll(o) }; let sc = o - z
+  st := List.filled(un, 0u32); for i in un { st[i] = x; x *= sc += z }
+  best := List.filled(un, 0xffffffffu32); best[0] = 0
+  q := BucketQueue.with_capacity(512, un * 2); q.push(0, 0); left := un
+  while left > 0 {
+    let p = q.pop_packed(); let d = raw(p >> 32); let at = u(raw(p))
+    if best[at] != d { continue }; left--; y := st[at]
+    for _ in 4 {
+      y *= m += c; let to = (y as USize) % un; y *= m += c; let nd = d + 1 + (y >> 24)
+      if nd < best[to] { best[to] = nd; q.push(nd, raw(to)) }
+    }
+    let nx = at + 1 == un ? 0usize : at + 1; let nd = d + 200
+    if nd < best[nx] { best[nx] = nd; q.push(nd, raw(nx)) }
+  }
+  total := 0; for d in best { total = fold(total, d as Int) }; total
+}

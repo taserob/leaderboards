@@ -2,7 +2,6 @@ use arena.kit (raw, roll, u)
 use std.rt (wrapping_add as wa, wrapping_mul as wm)
 
 build(seed: Int, depth: Int, inout t: List[U32]) -> Unit = t[1] = raw(seed); w := 1usize; for _ in depth { let nxt = w * 2; for i in w..nxt { let x = roll(t[i]); t[i + w] = x; t[i + nxt] = wa(x, 1) }; w = nxt }
-@inline(never) sum(inout t: List[U32]) -> U32 = w := #t / 4; while w > 0 { let nxt = w * 2; for i in w..nxt { let l = t[i + w]; let r = t[i + nxt]; t[i] = wa(wm(l, 31) ^ r, t[i]) }; w /= 2 }; t[1]
-
+@inline(never) sum(inout t: List[U32]) -> U32 = w := #t / 4; while w > 0 { let nxt = w * 2; for i in w..nxt { t[i] = wa(wm(t[i + w], 31) ^ t[i + nxt], t[i]) }; w /= 2 }; t[1]
 @overflow(wrap)
 pub run(seed, depth, rounds) = let sz = 1usize << u(depth + 1); kept := List.filled(sz, 0u32); sc := List.filled(sz, 0u32); build(seed, depth, inout kept); total := 0u32; for r in rounds { build(seed + r, depth, inout sc); total = total * 33 + sum(inout sc) }; (total ^ sum(inout kept)) as Int

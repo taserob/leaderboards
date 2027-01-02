@@ -1,3 +1,4 @@
+use arena.kit (raw)
 use arena.base64
 use arena.bigint
 use arena.csv
@@ -22,7 +23,6 @@ use arena.squeeze
 use arena.trees
 use arena.vm
 use arena.words
-use arena.kit (raw)
 use std.io (println, stdin_lines)
 use std.strings (fmt_hex_u32, split_ascii_whitespace)
 

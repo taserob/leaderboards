@@ -10,7 +10,7 @@ pub tag(ref s: String) = fnv1a_32_str(s) as Int
 @inline(always) @overflow(wrap) pub roll(x: U32) -> U32 = x * 1664525u32 + 1013904223u32
 @inline(always) @overflow(wrap) pub ch(s: U32) -> U64 = (((s >> 24) & 15) + 97) as U64
 
-@overflow(wrap)
+@inline(always) @overflow(wrap)
 pub fn word(inout x: U32) -> U64 {
   let m = 1664525u32; let c = 1013904223u32; s := x * m + c; let k = s >> 30
   s *= m += c; w := ch(s); s *= m += c; w = w | ch(s) << 8; s *= m += c; w = w | ch(s) << 16
@@ -20,7 +20,10 @@ pub fn word(inout x: U32) -> U64 {
   x = s; w | ((k as U64 + 3) << 56)
 }
 
-pub fn put(x0: U32, inout o: ByteWriter) -> U32 { x := x0; let w = word(inout x); o.push_le_bytes(w, (w >> 56) as USize); x }
+@inline(always)
+pub fn put(x0: U32, inout o: ByteWriter) -> U32 {
+  x := x0; let w = word(inout x); o.push_le_bytes(w, (w >> 56) as USize); x
+}
 
 impl Dice {
   @inline(always) pub fn roll(inout self) -> Int { self.x = roll(self.x); self.x as Int }
