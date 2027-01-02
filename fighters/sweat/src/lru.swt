@@ -1,23 +1,25 @@
-use arena.kit (MASK, fold, lcg)
+use arena.kit (MASK, fold)
 use std.rt (to_usize)
 
-// Dense keys in 0..2*room; slot `root` anchors a circular LRU list (oldest first).
+// Dense keys in 0..2*room; head is oldest, tail is newest.
+@overflow(wrap)
 pub fn run(seed: Int, room: Int, steps: Int) -> total: Int {
-  x := seed & MASK
-  let root = to_usize(room * 2)
-  prev := List.filled(root + 1, root)
-  next := List.filled(root + 1, root)
-  vals := List.filled(root, -1)
-  var count
+  x := seed; let root = to_usize(room * 2)
+  prev := List.filled(root, 0usize); next := List.filled(root, 0usize); vals := List.filled(root, -1)
+  head := 0usize; tail := 0usize; var count
   for _ in steps {
-    x = lcg(x); let k = to_usize(x >> 8) % root
-    v := vals[k]; rem := k
+    x = (x * 1664525 + 1013904223) & MASK; let k = to_usize(x >> 8) % root
+    v := vals[k]
     if v < 0 {
-      if count == room { rem = next[root]; vals[rem] = -1 } else { rem = root; count++ }
-      vals[k] = x; v = 1
+      if count == room { vals[head] = -1; head = room == 1 ? k : next[head] } else { if count == 0 { head = k }; count++ }
+      if k != head { next[tail] = k; prev[k] = tail }
+      tail = k
+    } else if k != tail {
+      let q = next[k]
+      if k == head { head = q } else { let p = prev[k]; next[p] = q; prev[q] = p }
+      next[tail] = k; prev[k] = tail; tail = k
     }
-    if rem != root { next[prev[rem]] = next[rem]; prev[next[rem]] = prev[rem] }
-    let tail = prev[root]; prev[k] = tail; next[tail] = k; next[k] = root; prev[root] = k
+    if v < 0 { vals[k] = x; v = 1 }
     total = fold(total, v)
   }
 }

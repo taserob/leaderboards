@@ -1,15 +1,15 @@
-use arena.kit (MASK, fnv_bytes, lcg32)
+use arena.kit (MASK)
 use std.collections (BinaryHeap)
-use std.rt (to_int, to_u32, to_u8, to_usize)
+use std.rt (to_int, to_u8, to_usize, zeroed_bytes)
 
+@overflow(wrap)
 pub fn run(seed: Int, n: Int) -> Int {
-  x := to_u32(seed)
-  let un = to_usize(n)
-  data := List.filled(un, 0u8)
-  var counts[16], parent[32], bits[16], size[16], width
+  x := seed; let m = 1664525; let c = 1013904223; let un = to_usize(n)
+  data := zeroed_bytes(un); parent := List.filled(32, 0)
+  var counts[16], enc[16], width
   for i in un {
-    let a = lcg32(x); x = lcg32(a)
-    let b = to_usize((a & x) >> 28u32); data[i] = to_u8(b); counts[b]++
+    let a = x * m + c; x = a * m + c
+    let b = to_usize(((a & x) >> 28) & 15); data[i] = to_u8(b); counts[b]++
   }
 
   // Low 5 bits break ties by creation order; leaves are symbols 0..15.
@@ -22,45 +22,42 @@ pub fn run(seed: Int, n: Int) -> Int {
     q.push((((a >> 5) + (b >> 5)) << 5) | node); node++
   }
   for i in 16usize {
-    p := parent[i]
-    while p != 0 { bits[i] = bits[i] | ((p & 1) << size[i]); size[i]++; p = parent[to_usize(p >> 1)] }
-    width max= size[i]
+    p := parent[i]; var b, z
+    while p != 0 { b = b | ((p & 1) << z); z++; p = parent[to_usize(p >> 1)] }
+    enc[i] = (b << 4) | z; width max= z
   }
 
-  packed := Bytes.with_capacity(un + 3)
-  var hold, held
+  words := List.filled((un >> 1) + 4, 0)
+  var hold, held; nw := 0usize
   for i in un {
-    let s = to_usize(data[i]); let z = size[s]
-    hold = (hold << z) | bits[s]; held += z
-    if held >= 16 {
-      held -= 16
-      packed.push(to_u8(hold >> (held + 8))); packed.push(to_u8(hold >> held))
-    }
+    let e = enc[to_usize(data[i]) & 15]; let z = e & 15
+    hold = (hold << z) | (e >> 4); held += z
+    if held >= 32 { held -= 32; let w = (hold >> (held & 63)) & MASK; words[nw] = w; nw++ }
   }
-  let total = #packed * 8 + to_usize(held)
-  if held >= 8 { held -= 8; packed.push(to_u8(hold >> held)) }
-  if held > 0 { packed.push(to_u8(hold << (8 - held))) }
-  let answer = (fnv_bytes(packed) ^ to_int(total)) & MASK
+  let total = nw * 32 + to_usize(held)
+  words[nw] = (hold << ((32 - held) & 63)) & MASK
+  h := 2166136261
+  for i in nw + (held > 0 ? 1 : 0) {
+    w := words[i]
+    for _ in (i < nw ? 4 : (held + 7) >> 3) { h = (h ^ ((w >> 24) & 255)) * 16777619; w = w << 8 }
+  }
+  let answer = (h ^ to_int(total)) & MASK
 
   // Expand each code to its range of lookahead prefixes for single-lookup decode.
-  lookup := List.filled(32768, 0u8)
+  let ntbl = 1usize << to_usize(width); let mask = ntbl - 1
+  lookup := List.filled(ntbl, 0u8)
   for i in 16usize {
     if counts[i] == 0 continue
-    let span = 1usize << to_usize(width - size[i])
-    let base = to_usize(bits[i]) * span; let entry = to_u8((size[i] << 4) | to_int(i))
-    for j in span lookup[base + j] = entry
+    let e = enc[i]; let z = e & 15
+    let sp = ntbl >> to_usize(z); let b = to_usize(e >> 4) * sp
+    for k in sp lookup[b + k] = to_u8((z << 4) | to_int(i))
   }
-  packed.extend(b"\0\0\0")
-  let mask = ((1usize << to_usize(width)) - 1) & 32767usize
-  let shift = (64 - width) & 63
-  var p: USize = 0
-  hold = 0; held = 0
+  let shift = 64 - width; wp := 0usize; hold = 0; held = 0
   for i in un {
-    if held < width { hold = hold | (to_int(packed[p]) << (56 - held)) | (to_int(packed[p + 1]) << (48 - held)); p += 2; held += 16 }
-    let code = lookup[to_usize(hold >> shift) & mask]
+    if held < width { let w = words[wp]; hold = hold | (w << ((32 - held) & 63)); wp++; held += 32 }
+    let code = lookup[to_usize(hold >> (shift & 63)) & mask]
     if (code & 15) != data[i] return 0
-    let len = to_int(code) >> 4
-    hold = hold << (len & 63); held -= len
+    let l = to_int(code) >> 4; hold = hold << (l & 63); held -= l
   }
-  p * 8 - to_usize(held) == total ? answer : 0
+  wp * 32 - to_usize(held) == total ? answer : 0
 }

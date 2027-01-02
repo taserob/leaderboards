@@ -1,4 +1,4 @@
-use std.rt (to_int, to_u32, to_u8, wrapping_add, wrapping_mul)
+use std.rt (to_int, to_u32, to_u8)
 
 pub const MASK: Int = 0xFFFFFFFF
 
@@ -16,9 +16,9 @@ impl Dice {
   }
 
   pub fn push_word(inout self, inout out: Bytes) {
-    x := lcg32(to_u32(self.x))
-    for _ in to_int(x >> 30u32) + 3 { x = lcg32(x); out.push(to_u8(((x >> 24u32) & 15u32) + 97u32)) }
-    self.x = to_int(x)
+    x := lcg(self.x)
+    for _ in (x >> 30) + 3 { x = lcg(x); out.push(to_u8(((x >> 24) & 15) + 97)) }
+    self.x = x
   }
 
   pub fn word(inout self) -> String {
@@ -29,17 +29,17 @@ impl Dice {
 }
 
 // The dice and the packed U32 jobs use the same modulo-2^32 sequence.
-@inline(always)
-pub fn lcg32(x: U32) -> U32 { wrapping_add(wrapping_mul(x, 1664525u32), 1013904223u32) }
+@inline(always) @overflow(wrap)
+pub fn lcg32(x: U32) -> U32 { x * 1664525u32 + 1013904223u32 }
 
-@inline(always)
-pub lcg x = to_int(lcg32(to_u32(x)))
+@inline(always) @overflow(wrap)
+pub lcg x = (x * 1664525 + 1013904223) & MASK
 
-@inline(always)
-pub fn fold(a: Int, v: Int) -> Int { wrapping_add(wrapping_mul(a, 31), v) & MASK }
+@inline(always) @overflow(wrap)
+pub fn fold(a: Int, v: Int) -> Int { (a * 31 + v) & MASK }
 
-@inline(always)
-pub fn mul32(a: Int, b: Int) -> Int { wrapping_mul(a, b) & MASK }
+@inline(always) @overflow(wrap)
+pub fn mul32(a: Int, b: Int) -> Int { (a * b) & MASK }
 
 pub fn fnv_bytes(ref data: Bytes) -> h: Int = 2166136261 {
   for b = data h = ((h ^ to_int(b)) * 16777619) & MASK

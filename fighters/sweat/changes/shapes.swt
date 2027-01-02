@@ -1,5 +1,5 @@
 use arena.kit (lcg32)
-use std.rt (rotl, to_int, to_u32, to_usize, wrapping_add, wrapping_mul)
+use std.rt (rotl, to_int, to_u32, to_usize)
 
 struct Shape {
   kind: U32
@@ -8,22 +8,23 @@ struct Shape {
 
 impl Shape {
   // Select this object's state and return value by kind.
-  @inline(always)
+  @inline(always) @overflow(wrap)
   fn hit(inout self, x: U32) -> U32 {
     let s = self.state
     let k = to_usize(self.kind)
-    let add = wrapping_add(s, x)
-    let scale = wrapping_mul(s ^ x, 31u32)
-    let turn = wrapping_add(rotl(s, 5u32), x)
-    let count = wrapping_add(s, 1u32)
+    let add = s + x
+    let scale = (s ^ x) * 31
+    let turn = rotl(s, 5) + x
+    let count = s + 1
     let mix = add ^ (s >> 7)
     let states = [add, scale, turn, count, mix]
-    let values = [add >> 3, scale >> 5, turn, wrapping_mul(count, x), mix >> 1]
+    let values = [add >> 3, scale >> 5, turn, count * x, mix >> 1]
     self.state = states[k]
     values[k]
   }
 }
 
+@overflow(wrap)
 pub fn run(seed: Int, steps: Int) -> Int {
   x := to_u32(seed)
   all := [Shape(kind: 0, state: 0); 1024]
@@ -32,6 +33,6 @@ pub fn run(seed: Int, steps: Int) -> Int {
     all[i] = Shape(kind: x % 5, state: x)
   }
   for _ in steps x = lcg32(x) ^ all[to_usize((x >> 12) & 1023)].hit(x)
-  for i in 1024usize x = wrapping_add(wrapping_mul(x, 33u32), all[i].hit(1))
+  for i in 1024usize x = x * 33 + all[i].hit(1)
   to_int(x)
 }

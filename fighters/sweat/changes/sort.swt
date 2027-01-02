@@ -1,14 +1,14 @@
-use arena.kit (lcg32, fold)
-use std.collections (sort_u32_indices)
+use arena.kit (lcg32)
+use std.collections (sort_u32_pairs)
 use std.rt (to_int, to_u32, to_usize)
 
-pub fn run(seed: Int, n: Int) -> total: Int {
+@overflow(wrap)
+pub fn run(seed: Int, n: Int) -> Int {
   x := to_u32(seed)
   keys := List.filled(to_usize(n), 0u32)
-  for i in #keys { x = lcg32(x); keys[i] = x >> 20u32 }
-  let order = sort_u32_indices(keys, true)
-  for j in #order {
-    let id = order[j]
-    total = fold(total, to_int(id ^ keys[to_usize(id)]))
-  }
+  for i in #keys { x = lcg32(x); keys[i] = x >> 20 }
+  let pairs = sort_u32_pairs(keys, true)
+  var acc = 0u32
+  for j in #pairs { let p = pairs[j]; acc = acc * 31 + to_u32(p ^ (p >> 32)) }
+  to_int(acc)
 }

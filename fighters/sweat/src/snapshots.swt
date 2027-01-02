@@ -1,53 +1,49 @@
 use arena.kit (lcg32, fold)
 use std.rt (to_int, to_u32, to_usize)
 
-// A child link is written once. Its index is the first version that
-// contains it, so bounding the traversal recovers each earlier tree.
-struct Node {
-  key: Int
-  left: USize = 0
-  right: USize = 0
-}
-
-@inline(always)
-fn seek(ref nodes: List[Node], near: USize, far: USize, key: Int, version: USize) -> USize {
-  at := near
-  if at == 0 || at > version at = far
-  if at == 0 || at > version at = 1
-  loop {
-    let node = nodes[at]
-    if node.key == key return at
-    let next = key < node.key ? node.left : node.right
-    if next == 0 || next > version return at
-    at = next
-  }
-}
-
+// Pack (key:20 | left:20 | right:20) in one Int; child links hold insertion
+// versions so bounding traversal recovers every earlier tree.
+@overflow(wrap)
 pub fn run(seed: Int, n: Int) -> total: Int {
-  x := to_u32(seed)
-  nodes := List.filled(to_usize(n) + 1, Node(key: 0))
-  // The first key in a prefix interval is on every search path into it.
-  var first[2048]: USize
-  var broad[128]: USize
+  x := to_u32(seed); let un = to_u32(n)
+  nodes := List.filled(to_usize(n) + 1, 0)
+  first := List.filled(4352, 0usize)
   for i in 1usize..#nodes {
-    x = lcg32(x); let key = to_int(x >> 12)
-    let slot = to_usize(key >> 9)
-    let block = slot >> 4
-    if i > 1 {
-      let parent = seek(nodes, first[slot], broad[block], key, i - 1)
-      let old = nodes[parent].key
-      if key == old continue
-      if key < old { nodes[parent].left = i } else { nodes[parent].right = i }
+    x = lcg32(x); let key = to_int(x >> 12u32); let s = to_usize(key >> 8)
+    at := first[s]
+    if at == 0 {
+      first[s] = i; let b = 4096 + (s >> 4); at = first[b]
+      if at == 0 { first[b] = i; at = 1 }
     }
-    nodes[i].key = key
-    if first[slot] == 0 first[slot] = i
-    if broad[block] == 0 broad[block] = i
+    if i == 1 { nodes[1] = key; continue }
+    let wi = to_int(i)
+    loop {
+      let v = nodes[at]; let cur = v & 1048575
+      if key == cur break
+      if key < cur {
+        let nxt = to_usize((v >> 20) & 1048575)
+        if nxt == 0 { nodes[at] = v | (wi << 20); nodes[i] = key; break }
+        at = nxt
+      } else {
+        let nxt = to_usize(v >> 40)
+        if nxt == 0 { nodes[at] = v | (wi << 40); nodes[i] = key; break }
+        at = nxt
+      }
+    }
   }
   for _ in n {
-    x = lcg32(x); let version = to_usize(x) % to_usize(n) + 1
-    x = lcg32(x); let key = to_int(x >> 12)
-    let slot = to_usize(key >> 9)
-    let at = seek(nodes, first[slot], broad[slot >> 4], key, version)
-    total = fold(total, nodes[at].key)
+    x = lcg32(x); let ver = to_usize(x % un) + 1
+    x = lcg32(x); let key = to_int(x >> 12u32); let s = to_usize(key >> 8)
+    at := first[s]
+    if at == 0 || at > ver { at = first[4096 + (s >> 4)]; if at == 0 || at > ver { at = 1 } }
+    var cur
+    loop {
+      let v = nodes[at]; cur = v & 1048575
+      if key == cur break
+      let nxt = to_usize(key < cur ? (v >> 20) & 1048575 : v >> 40)
+      if nxt == 0 || nxt > ver break
+      at = nxt
+    }
+    total = fold(total, cur)
   }
 }

@@ -1,21 +1,33 @@
-use arena.kit (dice, fold)
+use arena.kit (fold, lcg)
 use std.regex (Regex)
-use std.rt (to_int, to_usize)
+use std.rt (to_int, to_u8, to_usize, zeroed_bytes)
 
+@overflow(wrap)
 pub fn run(seed: Int, n: Int) -> total: Int {
-  d := dice(seed)
-  out := Bytes.with_capacity(to_usize(n) * 20)
-  let tlds = ["com", "org", "net"]
+  x := seed; let m = 1664525; let c = 1013904223
+  out := zeroed_bytes(to_usize(n) * 21); let tlds = b"comorgnetxyz"; p := 0usize
   for i in n {
-    if i > 0 { out.push(32) }
-    let kind = d.roll() >> 30
-    d.push_word(inout out)
-    if kind in [0, 2] { out.push_int((d.roll() >> 20) & 255) }
-    if kind < 3 {
-      out.push(64); d.push_word(inout out); out.push(46)
-      out.extend(kind == 2 ? "xyz" : tlds[to_usize(d.roll() % 3)])
+    if i > 0 { out[p] = 32; p++ }
+    x = lcg(x); let kind = x >> 30
+    for w in (kind < 3 ? 2 : 1) {
+      x = lcg(x); let e = p + to_usize(x >> 30) + 3
+      for j in p..e { x = x * m + c; let b = to_u8(((x >> 24) & 15) + 97); out[j] = b }
+      p = e
+      if w == 0 {
+        if (kind & 1) == 0 {
+          x = lcg(x); let v = (x >> 20) & 255; let q = (v * 205) >> 11
+          if q >= 10 { out[p] = to_u8(48 + q / 10); p++ }
+          if q > 0 { out[p] = to_u8(48 + q % 10); p++ }
+          out[p] = to_u8(48 + v - q * 10); p++
+        }
+        if kind < 3 { out[p] = 64; p++ }
+      } else {
+        out[p] = 46; p++
+        o := 9usize; if kind != 2 { x = lcg(x); o = to_usize(x) % 3 * 3 }
+        for j in 3usize { out[p] = tlds[o + j]; p++ }
+      }
     }
   }
-  let pat = Regex.compile(r"[a-z]+[0-9]+@[a-z]+\.(?:com|org|net)")
-  for m in pat.find_all_spans(out.as_string()) total = fold(total, to_int(m.1))
+  out.truncate(p)
+  for h in Regex.compile(r"[a-z]+[0-9]+@[a-z]+\.(?:com|org|net)").find_all_spans(out.as_string()) total = fold(total, to_int(h.1))
 }

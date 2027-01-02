@@ -1,31 +1,31 @@
-use arena.kit (MASK, lcg32)
-use std.collections (sort_u32s)
-use std.rt (to_int, to_u32, to_usize, wrapping_mul)
+use arena.kit (MASK)
+use std.rt (to_usize)
 
-// A key holds the letters as nibbles, first letter highest, then the length.
-@inline(never)
-fn fnv_key(key: U32) -> Int {
-  var h = 2166136261u32; var k = key
-  for _ in to_int(key & 7u32) { h = wrapping_mul(h ^ (((k >> 23u32) & 15u32) + 97u32), 16777619u32); k = k << 4u32 }
-  to_int(h)
-}
-
+// Hash words on the fly into an open-addressed table packing (lex_key:32 | count:32).
+@overflow(wrap)
 pub fn run(seed: Int, n: Int) -> total: Int {
-  x := to_u32(seed)
-  keys := List.filled(to_usize(n), 0u32)
-  for i in #keys {
-    x = lcg32(x); let k = (x >> 30u32) + 3u32
-    var w = 0u32
-    for _ in to_int(k) { x = lcg32(x); w = ((x >> 24u32) & 15u32) | (w << 4u32) }
-    keys[i] = (w << (27u32 - 4u32 * k)) | k
+  x := seed; let m = 1664525; let c = 1013904223
+  cap := 16usize; while cap <= to_usize(n + n / 4) { cap *= 2 }
+  let mask = cap - 1; tab := List.filled(cap, 0); hs := List.filled(cap, 0)
+  for _ in n {
+    x = x * m + c; let k = ((x >> 30) & 3) + 3
+    w := 0; h := 2166136261
+    for _ in k { x = x * m + c; let b = (x >> 24) & 15; w = (w << 4) | b; h = (h ^ (b + 97)) * 16777619 }
+    h = h & MASK; let key = (w << ((27 - 4 * k) & 31)) | k
+    slot := to_usize(h) & mask
+    loop {
+      let e = tab[slot]
+      if e == 0 { tab[slot] = (key << 32) | 1; hs[slot] = h; break }
+      if (e >> 32) == key { tab[slot] = e + 1; break }
+      slot = (slot + 1) & mask
+    }
   }
-  sort_u32s(inout keys)
-  keys.push(0u32)
-  var run; top := List.empty.[(Int, U32)]()
-  for i in #keys - 1 {
-    run++
-    if keys[i + 1] != keys[i] { top.push((-run, keys[i])); run = 0 }
+  var top: List[(Int, Int, Int)] = []
+  for i in cap {
+    let e = tab[i]; if e == 0 continue
+    let r = e & MASK; let h = hs[i]
+    top.push((-r, e >> 32, h))
   }
   top = top.sort(); top.truncate(10)
-  for (neg, w) in top total = (total * 31 + fnv_key(w) - neg) & MASK
+  for (r, _, h) in top total = (total * 31 + h - r) & MASK
 }

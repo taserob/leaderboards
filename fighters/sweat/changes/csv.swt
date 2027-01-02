@@ -12,7 +12,7 @@ pub fn run(seed: Int, n: Int) -> total: Int {
     let w = d.word()
     let note = format_field(quoted ? "{w}, \"{d.word()}\"" : w)
     let a = d.roll() >> 20
-    let amt = (d.roll() >> 29) == 0 ? "n/a" : "{a}"
+    let amt = d.roll() >> 29 == 0 ? "n/a" : "{a}"
     s.extend("{city},{note},{amt}\n")
   }
   rd := CsvReader.from_bytes(s)
