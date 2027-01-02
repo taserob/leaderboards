@@ -28,6 +28,6 @@ pub fn put(x0: U32, inout o: ByteWriter) -> U32 {
 impl Dice {
   @inline(always) pub fn roll(inout self) -> Int { self.x = roll(self.x); self.x as Int }
   @inline(always) pub fn hi(inout self, s: Int) -> Int { self.roll() >> s }
-  pub fn put(inout self, inout o: ByteWriter) { self.x = put(self.x, inout o) }
+  @inline(never) pub fn put(inout self, inout o: ByteWriter) { self.x = put(self.x, inout o) }
   pub fn str(inout self) -> String { w := ByteWriter.with_capacity(8); self.put(inout w); w.into_bytes().as_string() }
 }
