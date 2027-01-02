@@ -1,14 +1,17 @@
 use arena.kit (lcg32)
-use std.collections (sort_u32_pairs)
+use std.collections (sort_u32_bucketed)
 use std.rt (to_int, to_u32, to_usize)
 
 @overflow(wrap)
 pub fn run(seed: Int, n: Int) -> Int {
-  x := to_u32(seed)
-  keys := List.filled(to_usize(n), 0u32)
+  x := to_u32(seed); keys := List.filled(to_usize(n), 0u32)
   for i in #keys { x = lcg32(x); keys[i] = x >> 20 }
-  let pairs = sort_u32_pairs(keys, false)
-  var acc = 0u32
-  for j in #pairs { let p = pairs[j]; acc = acc * 31 + to_u32(p ^ (p >> 32)) }
+  let (ends, _) = sort_u32_bucketed(inout keys, false)
+  acc := 0u32; start := 0usize; f := 31u32
+  for k in #ends {
+    e := to_usize(ends[k]); ku := to_u32(k)
+    for j in start..e { acc = acc * f + (ku ^ (keys[j] >> 12)) }
+    start = e
+  }
   to_int(acc)
 }

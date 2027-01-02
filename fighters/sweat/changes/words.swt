@@ -1,31 +1,35 @@
-use arena.kit (MASK)
-use std.rt (to_usize)
+use std.collections (U32Counter)
+use std.rt (to_int, to_u32, to_usize)
 
-// Hash words on the fly into an open-addressed table packing (lex_key:32 | count:32).
+@inline(always) @overflow(wrap)
+fn fnv3(w: U32, p: U32) -> U32 { (((2166136261u32 ^ ((w >> 8) + 97)) * p ^ (((w >> 4) & 15) + 97)) * p ^ ((w & 15) + 97)) * p }
+
 @overflow(wrap)
-pub fn run(seed: Int, n: Int) -> total: Int {
-  x := seed; let m = 1664525; let c = 1013904223
-  cap := 16usize; while cap <= to_usize(n + n / 4) { cap *= 2 }
-  let mask = cap - 1; tab := List.filled(cap, 0); hs := List.filled(cap, 0)
+fn fnv(k: U32, p: U32) -> U32 {
+  h := fnv3(k >> 14, p); sh := 10u32
+  for _ in to_int(k & 3) { h = (h ^ (((k >> sh) & 15) + 97)) * p; sh -= 4 }
+  h
+}
+
+@overflow(wrap)
+pub fn run(seed: Int, n: Int) -> Int {
+  x := to_u32(seed); m := 1664525u32; c := 1013904223u32; p := 16777619u32
+  tab := U32Counter.with_capacity(to_usize(n) * 2); c3 := [0u32; 4096]; total := 0u32
   for _ in n {
-    x = x * m + c; let k = ((x >> 30) & 3) + 3
-    w := 0; h := 2166136261
-    for _ in k { x = x * m + c; let b = (x >> 24) & 15; w = (w << 4) | b; h = (h ^ (b + 97)) * 16777619 }
-    h = h & MASK; let key = (w << ((27 - 4 * k) & 31)) | k
-    slot := to_usize(h) & mask
-    loop {
-      let e = tab[slot]
-      if e == 0 { tab[slot] = (key << 32) | 1; hs[slot] = h; break }
-      if (e >> 32) == key { tab[slot] = e + 1; break }
-      slot = (slot + 1) & mask
+    x = x * m + c; k := x >> 30
+    x = x * m + c; w := (x >> 24) & 15
+    x = x * m + c; w = (w << 4) | ((x >> 24) & 15)
+    x = x * m + c; w = (w << 4) | ((x >> 24) & 15)
+    if k == 0 { c3[to_usize(w)] += 1; continue }
+    h := fnv3(w, p)
+    x = x * m + c; b := (x >> 24) & 15; key := (((w << 4) | b) << 10) | k; h = (h ^ (b + 97)) * p
+    if k > 1 {
+      x = x * m + c; b = (x >> 24) & 15; key = key | (b << 6); h = (h ^ (b + 97)) * p
+      if k > 2 { x = x * m + c; b = (x >> 24) & 15; key = key | (b << 2); h = (h ^ (b + 97)) * p }
     }
+    let _ = tab.inc(key)
   }
-  var top: List[(Int, Int, Int)] = []
-  for i in cap {
-    let e = tab[i]; if e == 0 continue
-    let r = e & MASK; let h = hs[i]
-    top.push((-r, e >> 32, h))
-  }
-  top = top.sort(); top.truncate(10)
-  for (r, _, h) in top total = (total * 31 + h - r) & MASK
+  for i in #c3 { r := c3[i]; if r > 0 { k := to_u32(i) << 14; tab.add(k, r) } }
+  for (k, r) in tab.most_common(10) { total = total * 31 + fnv(k, p) + r }
+  to_int(total)
 }
