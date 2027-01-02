@@ -1,17 +1,5 @@
-use arena.kit (lcg32)
+use arena.kit (raw, roll, u)
 use std.collections (sort_u32_bucketed)
-use std.rt (to_int, to_u32, to_usize)
 
 @overflow(wrap)
-pub fn run(seed: Int, n: Int) -> Int {
-  x := to_u32(seed); keys := List.filled(to_usize(n), 0u32)
-  for i in #keys { x = lcg32(x); keys[i] = x >> 20 }
-  let (ends, _) = sort_u32_bucketed(inout keys, false)
-  acc := 0u32; start := 0usize; f := 31u32
-  for k in #ends {
-    e := to_usize(ends[k]); ku := to_u32(k)
-    for j in start..e { acc = acc * f + (ku ^ (keys[j] >> 12)) }
-    start = e
-  }
-  to_int(acc)
-}
+pub run(seed, n) = x := raw(seed); ks := List.filled(u(n), 0u32); for i in #ks { x = roll(x); ks[i] = x >> 20 }; let (ends, _) = sort_u32_bucketed(inout ks, false); acc := 0u32; s := 0usize; let f = 31u32; for k in #ends { let e = u(ends[k]); let ku = raw(k); for j in s..e acc = acc * f + (ku ^ ks[j] >> 12); s = e }; acc as Int

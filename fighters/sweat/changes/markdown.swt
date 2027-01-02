@@ -1,97 +1,22 @@
-use arena.kit (Dice, dice, fnv_bytes)
-use std.rt (to_usize)
+use arena.kit (Dice, dice, hash, u)
+use std.collections (ByteWriter)
+use std.strings (render_markdown)
 
-impl Dice {
-  // Write one Markdown phrase between a prefix and suffix.
-  fn text(inout self, inout out: Bytes, pre: String, post: String) {
-    out.extend(pre)
-    for i in 3 + (self.roll() >> 29) {
-      if i > 0 { out.extend(" ") }
-      let k = self.roll() >> 28
-      if k < 2 { let t = k == 0 ? "**" : "`"; out.extend(t); self.push_word(inout out); out.extend(t) }
-      else if k < 4 { out.push(k == 2 ? 60 : 38) }
-      else { self.push_word(inout out) }
+struct Doc { d: Dice; s: ByteWriter }
+impl Doc {
+  fn r(inout self, n: Int) -> Int { self.d.hi(n) }
+  fn t(inout self, v: String) { self.s.push_str(v) }
+  fn put(inout self, pre: String, post: String) {
+    self.t(pre)
+    for i in 3 + self.r(29) {
+      if i > 0 { self.s.push_byte(32) }
+      let k = self.r(28)
+      if k < 2 { let q = k == 0 ? "**" : "`"; self.t(q); self.d.put(inout self.s); self.t(q) }
+      else if k < 4 { self.s.push_byte(k == 2 ? 60 : 38) }
+      else { self.d.put(inout self.s) }
     }
-    out.extend(post)
+    self.t(post)
   }
 }
 
-impl Bytes {
-  // Render inline Markdown from a byte range into HTML.
-  fn inline(inout self, ref s: Bytes, a: USize, b: USize) {
-    bold := false; code := false; i := a
-    while i < b {
-      let c = s[i]; i++
-      if c == 42 && i < b && s[i] == 42 { bold = !bold; self.extend(bold ? "<b>" : "</b>"); i++ }
-      else if c == 96 { code = !code; self.extend(code ? "<code>" : "</code>") }
-      else if c == 60 { self.extend("&lt;") }
-      else if c == 38 { self.extend("&amp;") }
-      else { self.push(c) }
-    }
-  }
-
-  // Render a byte range inside tags. When inner is nonempty, split the range
-  // on a space-padded sep and wrap each part in inner.
-  fn wrap(inout self, outer: String, inner: String, ref s: Bytes, a: USize, b: USize, sep: U8) {
-    self.extend("<"); self.extend(outer); self.extend(">")
-    if inner == "" {
-      self.inline(s, a, b)
-    } else {
-      var pos = a
-      while pos < b {
-        let e = s.find_byte(sep, pos) else b
-        let stop = e < b ? e - 1 : b
-        self.extend("<"); self.extend(inner); self.extend(">"); self.inline(s, pos, stop); self.extend("</"); self.extend(inner); self.extend(">")
-        pos = e + 2
-      }
-    }
-    self.extend("</"); self.extend(outer); self.extend(">\n")
-  }
-}
-
-pub fn run(seed: Int, blocks: Int) -> Int {
-  d := dice(seed)
-  // Pass 1: compose a real Markdown page.
-  s := Bytes.with_capacity(to_usize(blocks) * 40)
-  let hashes = ["# ", "## ", "### "]
-  let heads = ["h1", "h2", "h3"]
-  for block in blocks {
-    if block > 0 { s.push(10) }
-    let k = d.roll() >> 29
-    match k {
-      0 { d.text(inout s, hashes[to_usize((d.roll() >> 30) % 3)], "") }
-      1 | 2 | 3 { d.text(inout s, "- ", "") }
-      4 { }
-      // Kind 5 writes a canonical table row: | a | b |.
-      5 { for _ in 2 + (d.roll() >> 31) { d.text(inout s, "| ", " ") }; s.extend("|") }
-      _ { d.text(inout s, "", "") }
-    }
-  }
-  let n = #s
-  // Pass 2: parse Markdown lines and render HTML blocks.
-  out := Bytes.with_capacity(n * 2)
-  let names = ["", "ul", "table"]
-  var inside = 0
-  var pos = 0usize
-  while pos < n {
-    let end = s.find_byte(10, pos) else n
-    let c = s[pos]
-    // Start of content after a two-byte block marker.
-    let start = pos + 2
-    let around = match c { 45 { 1 } 124 { 2 } _ { 0 } }
-    if around != inside {
-      if inside != 0 { out.extend("</"); out.extend(names[inside]); out.extend(">\n") }
-      if around != 0 { out.extend("<"); out.extend(names[around]); out.extend(">\n") }
-      inside = around
-    }
-    match c {
-      45 { out.extend("<li>"); out.inline(s, start, end); out.extend("</li>\n") }
-      35 { let sp = s.find_byte(32, pos) else end; let lv = sp - pos; out.wrap(heads[lv - 1], "", s, sp + 1, end, 0) }
-      124 { out.wrap("tr", "td", s, start, end, 124) }
-      _ { if pos < end { out.extend("<p>"); out.inline(s, pos, end); out.extend("</p>\n") } }
-    }
-    pos = end + 1
-  }
-  if inside != 0 { out.extend("</"); out.extend(names[inside]); out.extend(">\n") }
-  fnv_bytes(out)
-}
+pub run(seed, blocks) = g := Doc(d: dice(seed), s: ByteWriter.with_capacity(u(blocks) * 32)); for b in blocks { if b > 0 { g.s.push_byte(10) }; match g.r(29) { 0 { g.put(["# ", "## ", "### "][u(g.r(30) % 3)], "") } 1 | 2 | 3 { g.put("- ", "") } 4 { } 5 { for _ in 2 + g.r(31) { g.put("| ", " ") }; g.t("|") } _ { g.put("", "") } } }; hash(render_markdown(g.s.into_bytes()))

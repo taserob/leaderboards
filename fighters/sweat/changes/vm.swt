@@ -1,52 +1,49 @@
-use std.rt (to_int, to_u32, to_usize, rotl)
+use arena.kit
 
-// Compacted word: op[3:0] | rhs[9:4] | lhs[15:10] | dst[21:16]; 0 = stack, 1..4 = slots, 5+ = constants.
-fn assemble(inout code: [USize; 64], inout slots: [U32; 64]) {
-  let prog = "get 0 push 1664525 mul push 1013904223 add set 0 get 0 push 13 shr push 255 and set 2 get 2 load get 0 xor push 5 rot get 2 store get 1 get 2 load add set 1 get 3 push 4294967295 add set 3 get 3 jump 0 halt"
-  let names = "halt get set push load jump store add mul xor and shr rot".split(" ")
-  var ops[64]: USize; var args[64]: USize; var lbl[64]: USize; n := 0usize
-  for t in prog.split(" ") {
-    if t.byte_at(0) < 58 { let v = to_usize(t.parse_int() else 0); args[n - 1] = v; if ops[n - 1] == 5 lbl[v] = 1 }
-    else { for j in #names if names[j] == t ops[n] = j; n++ }
+@inline(never)
+fn assemble(inout cd: [USize; 64], inout sl: [U32; 64]) {
+  let pr = "get 0 push 1664525 mul push 1013904223 add set 0 get 0 push 13 shr push 255 and set 2 get 2 load get 0 xor push 5 rot get 2 store get 1 get 2 load add set 1 get 3 push 4294967295 add set 3 get 3 jump 0 halt"
+  let ns = "halt get set push load jump store add mul xor and shr rot".split(" ")
+  var os[64]: USize; var ag[64]: USize; var lb[64]: USize; n := 0usize
+  for t in pr.split(" ") {
+    if t.byte_at(0) < 58 { let v = kit.u(t.parse_int() else 0); ag[n - 1] = v; if os[n - 1] == 5 lb[v] = 1 }
+    else { for j in #ns if ns[j] == t os[n] = j; n++ }
   }
-  m := 0usize; base := 0usize
+  m := 0usize; bs := 0usize
   for i in n {
-    if lbl[i] != 0 { lbl[i] = m; base = m }
-    op := ops[i]; l := args[i]; r := 0usize
-    if op == 3 { slots[5 + i] = to_u32(l); l = 5 + i; op = 1 } else if op < 3 l++
-    if m > base {
-      let p = code[m - 1]
-      if op == 2 && p & 15 >= 7 && p >> 16 == 0 { code[m - 1] = p | l << 16; continue }
-      if op > 1 && p & 15 == 1 {
-        m--; r = p >> 10
-        if op >= 6 && m > base && code[m - 1] & 15 == 1 { m--; l = code[m] >> 10 }
-      }
+    if lb[i] != 0 { lb[i] = m; bs = m }
+    op := os[i]; l := ag[i]; r := 0usize
+    if op == 3 { sl[5 + i], l, op = kit.raw(l), 5 + i, 1 } else if op < 3 l++
+    if m > bs {
+      let p = cd[m - 1]
+      if op == 2 && p & 15 >= 7 && p >> 16 == 0 { cd[m - 1] = p | l << 16; continue }
+      if op > 1 && p & 15 == 1 { m--; r = p >> 10; if op >= 6 && m > bs && cd[m - 1] & 15 == 1 { m--; l = cd[m] >> 10 } }
     }
-    code[m] = op | r << 4 | l << 10; m++
+    cd[m] = op | r << 4 | l << 10; m++
   }
-  for i in m { let c = code[i]; if c & 15 == 5 code[i] = c & 1023 | lbl[c >> 10] << 10 }
+  for i in m { let c = cd[i]; if c & 15 == 5 cd[i] = c & 1023 | lb[c >> 10] << 10 }
 }
 
 @overflow(wrap)
 pub fn run(seed: Int, loops: Int) -> Int {
   if loops <= 0 return 0
-  var code[64]: USize; var slots[64]: U32; var mem[256]: U32; var stk[32]: U32
-  assemble(inout code, inout slots)
-  slots[1] = to_u32(seed); slots[4] = to_u32(loops); sp := 0usize; pc := 0usize
+  var cd[64]: USize; var sl[64]: U32; var me[256]: U32; var sk[32]: U32
+  assemble(inout cd, inout sl)
+  sl[1], sl[4] = kit.raw(seed), kit.raw(loops); sp := 0usize; pc := 0usize
   loop {
-    let ins = code[pc & 63]; pc++
+    let ins = cd[pc & 63]; pc++
     let op = ins & 15; let l = ins >> 10 & 63; let r = ins >> 4 & 63
-    if op == 0 return to_int(slots[2])
-    if op == 1 { stk[sp] = slots[l]; sp++; continue }
-    let b = if r != 0 { slots[r] } else { sp--; stk[sp] }
+    if op == 0 return sl[2] as Int
+    if op == 1 { sk[sp] = sl[l]; sp++; continue }
+    let b = if r != 0 { sl[r] } else { sp--; sk[sp] }
     if op >= 7 {
-      let a = if l != 0 { slots[l] } else { sp--; stk[sp] }
-      let v = match op { 7 { a + b } 8 { a * b } 9 { a ^ b } 10 { a & b } 12 { rotl(a, b) } _ { a >> b } }
+      let a = if l != 0 { sl[l] } else { sp--; sk[sp] }
+      let v = match op { 7 { a + b } 8 { a * b } 9 { a ^ b } 10 { a & b } 12 { kit.rot(a, b) } _ { a >> (b & 31) } }
       let d = ins >> 16 & 7
-      if d != 0 slots[d] = v else { stk[sp] = v; sp++ }
-    } else if op == 4 { stk[sp] = mem[to_usize(b)]; sp++ }
+      if d != 0 sl[d] = v else { sk[sp] = v; sp++ }
+    } else if op == 4 { sk[sp] = me[b as USize]; sp++ }
     else if op == 5 { if b != 0 pc = l }
-    else if op == 6 { let a = if l != 0 { slots[l] } else { sp--; stk[sp] }; mem[to_usize(b)] = a }
-    else slots[l] = b
+    else if op == 6 { let a = if l != 0 { sl[l] } else { sp--; sk[sp] }; me[b as USize] = a }
+    else sl[l] = b
   }
 }

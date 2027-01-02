@@ -1,15 +1,4 @@
-use arena.kit (lcg32, fold)
-use std.rt (to_int, to_u32, to_u8, to_usize)
+use arena.kit (byte, fold, raw, roll, u)
 use std.simd (binary_stencil)
 
-pub fn run(seed: Int, size: Int, rounds: Int) -> total: Int {
-  x := to_u32(seed)
-  let n = to_usize(size)
-  cells := List.filled(n * n, 0u8)
-  for i in #cells { x = lcg32(x); cells[i] = to_u8(x >> 30 == 0) }
-  // A cell is born with three neighbors and survives with two or three.
-  let birth = 1u32 << 3
-  let survival = birth | (1u32 << 2)
-  if n > 0 { assert(binary_stencil(inout cells, n, to_usize(rounds), birth, survival)) }
-  for i in #cells { total = fold(total, to_int(cells[i])) }
-}
+pub run(seed, size, rounds) -> total = x := raw(seed); let n = u(size); cells := List.filled(n * n, 0u8); for i in #cells { x = roll(x); cells[i] = byte(x >> 30 == 0) }; if n > 0 { assert(binary_stencil(inout cells, n, u(rounds), 8u32, 12u32)) }; for i in #cells total = fold(total, cells[i] as Int)

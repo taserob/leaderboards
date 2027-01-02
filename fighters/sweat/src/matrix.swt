@@ -1,14 +1,4 @@
-use arena.kit (fold, lcg32)
-use std.rt (f64_to_int, to_f64, to_u32, to_usize)
+use arena.kit (fold, raw, roll, u)
+use std.rt (f64_to_int, to_f64)
 
-pub fn run(seed: Int, n: Int) -> total: Int {
-  x := to_u32(seed); let un = to_usize(n); let nn = un * un
-  a := List.filled(nn, 0.0); b := List.filled(nn, 0.0)
-  for i in nn { x = lcg32(x); a[i] = to_f64((x >> 8) % 1000) }
-  for i in nn { x = lcg32(x); b[i] = to_f64((x >> 8) % 1000) }
-  for r in un for c in un {
-    cell := 0.0
-    for k in un cell += a[r * un + k] * b[k * un + c]
-    total = fold(total, f64_to_int(cell))
-  }
-}
+pub run(seed, n) -> total = x := raw(seed); let un = u(n); let nn = un * un; a := List.filled(nn, 0.0); b := List.filled(nn, 0.0); for i in nn { x = roll(x); a[i] = to_f64((x >> 8) % 1000) }; for i in nn { x = roll(x); b[i] = to_f64((x >> 8) % 1000) }; for r in un for c in un { cell := 0.0; for k in un cell += a[r * un + k] * b[k * un + c]; total = fold(total, f64_to_int(cell)) }

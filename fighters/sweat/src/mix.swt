@@ -1,10 +1,4 @@
-use std.rt (to_int, to_u32, wrapping_add, wrapping_mul)
+use std.rt (to_u32 as raw)
 
-pub fn run(seed: Int, steps: Int) -> Int {
-  x := to_u32(seed)
-  for i in steps {
-    x = wrapping_mul(x ^ (x >> 13u32), 1597334677u32)
-    x = wrapping_add(x ^ (x >> 15u32), to_u32(i) ^ 2654435761u32)
-  }
-  to_int(x)
-}
+@overflow(wrap)
+pub run(seed, steps) = x := raw(seed); for i in steps { x = (x ^ x >> 13) * 1597334677; x = (x ^ x >> 15) + (raw(i) ^ 2654435761) }; x as Int

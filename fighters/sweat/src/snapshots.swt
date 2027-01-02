@@ -1,49 +1,5 @@
-use arena.kit (lcg32, fold)
-use std.rt (to_int, to_u32, to_usize)
+use arena.kit (fold, raw, roll, u)
+use std.collections (VersionedBst)
 
-// Pack (key:20 | left:20 | right:20) in one Int; child links hold insertion
-// versions so bounding traversal recovers every earlier tree.
 @overflow(wrap)
-pub fn run(seed: Int, n: Int) -> total: Int {
-  x := to_u32(seed); let un = to_u32(n)
-  nodes := List.filled(to_usize(n) + 1, 0)
-  first := List.filled(4352, 0usize)
-  for i in 1usize..#nodes {
-    x = lcg32(x); let key = to_int(x >> 12u32); let s = to_usize(key >> 8)
-    at := first[s]
-    if at == 0 {
-      first[s] = i; let b = 4096 + (s >> 4); at = first[b]
-      if at == 0 { first[b] = i; at = 1 }
-    }
-    if i == 1 { nodes[1] = key; continue }
-    let wi = to_int(i)
-    loop {
-      let v = nodes[at]; let cur = v & 1048575
-      if key == cur break
-      if key < cur {
-        let nxt = to_usize((v >> 20) & 1048575)
-        if nxt == 0 { nodes[at] = v | (wi << 20); nodes[i] = key; break }
-        at = nxt
-      } else {
-        let nxt = to_usize(v >> 40)
-        if nxt == 0 { nodes[at] = v | (wi << 40); nodes[i] = key; break }
-        at = nxt
-      }
-    }
-  }
-  for _ in n {
-    x = lcg32(x); let ver = to_usize(x % un) + 1
-    x = lcg32(x); let key = to_int(x >> 12u32); let s = to_usize(key >> 8)
-    at := first[s]
-    if at == 0 || at > ver { at = first[4096 + (s >> 4)]; if at == 0 || at > ver { at = 1 } }
-    var cur
-    loop {
-      let v = nodes[at]; cur = v & 1048575
-      if key == cur break
-      let nxt = to_usize(key < cur ? (v >> 20) & 1048575 : v >> 40)
-      if nxt == 0 || nxt > ver break
-      at = nxt
-    }
-    total = fold(total, cur)
-  }
-}
+pub run(seed, n) -> total = x := raw(seed); let un = raw(n); t := VersionedBst.with_capacity(u(n)); for _ in n { x = roll(x); let _ = t.insert((x >> 12) as Int) }; for _ in n { x = roll(x); let v = (x % un) as USize + 1; x = roll(x); total = fold(total, t.nearest_at(v, (x >> 12) as Int)) }

@@ -1,58 +1,7 @@
-use std.collections (BinaryHeap)
-use std.rt (to_int, to_u8, to_u32, to_usize, zeroed_bytes)
+use arena.kit (byte, hash, raw, roll, u)
+use std.compress (huffman_pack, huffman_unpack)
+use std.mem (eq_bytes)
+use std.rt (zeroed_bytes)
 
 @overflow(wrap)
-pub fn run(seed: Int, n: Int) -> Int {
-  x := to_u32(seed); let m = 1664525u32; let c = 1013904223u32; let un = to_usize(n)
-  data := zeroed_bytes(un)
-  var counts[16]: USize; var enc[256]: USize; var parent[32]: USize; width := 0usize
-  for i in un {
-    let a = x * m + c; x = a * m + c
-    let b = to_usize((a & x) >> 28); data[i] = to_u8(b); counts[b]++
-  }
-
-  q := BinaryHeap.with_capacity.[USize](16, true)
-  for i in 16usize if counts[i] > 0 { q.push(counts[i] << 5 | i) }
-  node := 16usize
-  while #q > 1 {
-    let a = q.pop() else 0; let b = q.pop() else 0
-    parent[a & 31] = node * 2; parent[b & 31] = node * 2 + 1
-    q.push(((a >> 5) + (b >> 5)) << 5 | node); node++
-  }
-  for i in 16usize {
-    p := parent[i]; b := 0usize; z := 0usize
-    while p != 0 { b = b | (p & 1) << z; z++; p = parent[p >> 1] }
-    enc[i] = b << 4 | z; width max= z
-  }
-
-  words := List.filled(un / 2 + 4, 0u32)
-  hold := 0usize; held := 0usize; nw := 0usize
-  for i in un {
-    let e = enc[to_usize(data[i])]; let z = e & 15
-    hold = hold << z | e >> 4; held += z
-    if held >= 32 { held -= 32; words[nw] = to_u32(hold >> (held & 63)); nw++ }
-  }
-  let total = nw * 32 + held
-  words[nw] = to_u32(hold << (32 - held))
-
-  h := 2166136261u32; let p = 16777619u32
-  for i in nw {
-    let w = words[i]
-    h = ((((h ^ w >> 24) * p ^ w >> 16 & 255) * p ^ w >> 8 & 255) * p ^ w & 255) * p
-  }
-  w := words[nw]; for _ in (held + 7) >> 3 { h = (h ^ w >> 24) * p; w = w << 8 }
-
-  let ntbl = 1usize << width; lookup := zeroed_bytes(ntbl)
-  for i in 16usize if counts[i] > 0 {
-    let e = enc[i]; let z = e & 15; let sp = ntbl >> z; let b = (e >> 4) * sp
-    for k in sp lookup[b + k] = to_u8(z << 4 | i)
-  }
-  let sh = 64 - width; wp := 0usize; hold = 0; held = 0
-  for i in un {
-    if held < width { hold = hold | to_usize(words[wp]) << ((32 - held) & 63); wp++; held += 32 }
-    let code = lookup[hold >> (sh & 63)]
-    if code & 15 != data[i] return 0
-    let l = to_usize(code >> 4); hold = hold << l; held -= l
-  }
-  wp * 32 - held == total ? to_int(h ^ to_u32(total)) : 0
-}
+pub run(seed, n) = x := raw(seed); d := zeroed_bytes(u(n)); for i in #d { let a = roll(x); x = roll(a); d[i] = byte((a & x) >> 28) }; let p = huffman_pack(d); eq_bytes(huffman_unpack(p), d) ? (raw(hash(p.data)) ^ raw(p.bit_len)) as Int : 0

@@ -1,47 +1,8 @@
-use arena.kit (lcg32)
-use std.rt (to_int, to_u32, to_usize, wrapping_add, wrapping_mul)
+use arena.kit (raw, roll, u)
+use std.rt (wrapping_add as wa, wrapping_mul as wm)
 
-// A level of width w occupies [w, 2*w). Store all its left children
-// together, then all its right children, so both passes walk in order.
-fn build(seed: Int, depth: Int, inout nodes: List[U32]) {
-  nodes[1] = to_u32(seed)
-  w := 1usize
-  for _ in depth {
-    let next = w * 2
-    for i in w..next {
-      let x = lcg32(nodes[i])
-      nodes[i + w] = x
-      nodes[i + next] = wrapping_add(x, 1u32)
-    }
-    w = next
-  }
-}
+build(seed: Int, depth: Int, inout t: List[U32]) -> Unit = t[1] = raw(seed); w := 1usize; for _ in depth { let nxt = w * 2; for i in w..nxt { let x = roll(t[i]); t[i + w] = x; t[i + nxt] = wa(x, 1) }; w = nxt }
+@inline(never) sum(inout t: List[U32]) -> U32 = w := #t / 4; while w > 0 { let nxt = w * 2; for i in w..nxt { let l = t[i + w]; let r = t[i + nxt]; t[i] = wa(wm(l, 31) ^ r, t[i]) }; w /= 2 }; t[1]
 
-// Collapse each level into its parents, starting at the leaves.
-@inline(never)
-fn sum_tree(inout nodes: List[U32]) -> U32 {
-  w := #nodes / 4
-  while w > 0 {
-    let next = w * 2
-    for i in w..next {
-      let left = nodes[i + w]; let right = nodes[i + next]
-      nodes[i] = wrapping_add(wrapping_mul(left, 31u32) ^ right, nodes[i])
-    }
-    w /= 2
-  }
-  nodes[1]
-}
-
-pub fn run(seed: Int, depth: Int, rounds: Int) -> Int {
-  let size = 1usize << to_usize(depth + 1)
-  // The original tree stays alive in kept; temporary trees reuse scratch.
-  kept := List.filled(size, 0u32)
-  scratch := List.filled(size, 0u32)
-  build(seed, depth, inout kept)
-  total := 0u32
-  for r in rounds {
-    build(seed + r, depth, inout scratch)
-    total = wrapping_add(wrapping_mul(total, 33u32), sum_tree(inout scratch))
-  }
-  to_int(total ^ sum_tree(inout kept))
-}
+@overflow(wrap)
+pub run(seed, depth, rounds) = let sz = 1usize << u(depth + 1); kept := List.filled(sz, 0u32); sc := List.filled(sz, 0u32); build(seed, depth, inout kept); total := 0u32; for r in rounds { build(seed + r, depth, inout sc); total = total * 33 + sum(inout sc) }; (total ^ sum(inout kept)) as Int

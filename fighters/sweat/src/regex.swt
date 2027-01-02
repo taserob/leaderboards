@@ -1,34 +1,6 @@
-use arena.kit (fold)
+use arena.kit (fold, int, put, raw, roll, u)
+use std.collections (ByteWriter)
 use std.regex (Regex)
-use std.rt (to_int, to_u32, to_u8, to_usize, zeroed_bytes)
 
 @overflow(wrap)
-pub fn run(seed: Int, n: Int) -> total: Int {
-  x := to_u32(seed); m := 1664525u32; c := 1013904223u32
-  out := zeroed_bytes(to_usize(n) * 21); tlds := b"comorgnetxyz"; p := 0usize
-  for i in n {
-    if i > 0 { out[p] = 32; p++ }
-    x = x * m + c; kind := x >> 30
-    for w in (kind < 3 ? 2 : 1) {
-      x = x * m + c; e := p + to_usize(x >> 30) + 3
-      for j in p..e { x = x * m + c; out[j] = to_u8(((x >> 24) & 15) + 97) }
-      p = e
-      if w == 0 {
-        if (kind & 1) == 0 {
-          x = x * m + c; v := (x >> 20) & 255; q := (v * 205) >> 11
-          if q >= 10 { out[p] = to_u8(q / 10 + 48); p++ }
-          if q > 0 { out[p] = to_u8(q % 10 + 48); p++ }
-          out[p] = to_u8(v - q * 10 + 48); p++
-        }
-        if kind < 3 { out[p] = 64; p++ }
-      } else {
-        out[p] = 46; p++
-        o := 9usize; if kind != 2 { x = x * m + c; o = to_usize(x % 3) * 3 }
-        out[p] = tlds[o]; out[p + 1] = tlds[o + 1]; out[p + 2] = tlds[o + 2]; p += 3
-      }
-    }
-  }
-  out.truncate(p)
-  re := Regex.compile(r"[a-z]+[0-9]+@[a-z]+\.(?:com|org|net)"); pos := 0usize
-  while let e = re.find_end_bytes(out, pos) { total = fold(total, to_int(e)); pos = e }
-}
+pub run(seed, n) -> total = x := raw(seed); out := ByteWriter.with_capacity(u(n) * 21); let tlds = [0x6d6f632eu64, 0x67726f2eu64, 0x74656e2eu64]; for i in n { if i > 0 { out.push_byte(32) }; x = roll(x); let k = x >> 30; x = put(x, inout out); if (k & 1) == 0 { x = roll(x); out.push_u32(x >> 20 & 255) }; if k < 3 { out.push_byte(64); x = put(x, inout out); if k == 2 { out.push_le_bytes(0x7a79782eu64, 4) } else { x = roll(x); out.push_le_bytes(tlds[(x % 3) as USize], 4) } } }; let buf = out.into_bytes(); let re = Regex.compile(r"[a-z]+[0-9]+@[a-z]+\.(?:com|org|net)"); pos := 0usize; while let e = re.find_end_bytes(buf, pos) { total = fold(total, int(e)); pos = e }

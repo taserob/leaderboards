@@ -1,35 +1,19 @@
-use std.collections (U32Counter)
-use std.rt (to_int, to_u32, to_usize)
-
-@inline(always) @overflow(wrap)
-fn fnv3(w: U32, p: U32) -> U32 { (((2166136261u32 ^ ((w >> 8) + 97)) * p ^ (((w >> 4) & 15) + 97)) * p ^ ((w & 15) + 97)) * p }
+use arena.kit (ch, raw, u)
+use std.collections (ShortWordCounter)
 
 @overflow(wrap)
-fn fnv(k: U32, p: U32) -> U32 {
-  h := fnv3(k >> 14, p); sh := 10u32
-  for _ in to_int(k & 3) { h = (h ^ (((k >> sh) & 15) + 97)) * p; sh -= 4 }
-  h
-}
-
-@overflow(wrap)
-pub fn run(seed: Int, n: Int) -> Int {
-  x := to_u32(seed); m := 1664525u32; c := 1013904223u32; p := 16777619u32
-  tab := U32Counter.with_capacity(to_usize(n) * 2); c3 := [0u32; 4096]; total := 0u32
-  for _ in n {
-    x = x * m + c; k := x >> 30
-    x = x * m + c; w := (x >> 24) & 15
-    x = x * m + c; w = (w << 4) | ((x >> 24) & 15)
-    x = x * m + c; w = (w << 4) | ((x >> 24) & 15)
-    if k == 0 { c3[to_usize(w)] += 1; continue }
-    h := fnv3(w, p)
-    x = x * m + c; b := (x >> 24) & 15; key := (((w << 4) | b) << 10) | k; h = (h ^ (b + 97)) * p
-    if k > 1 {
-      x = x * m + c; b = (x >> 24) & 15; key = key | (b << 6); h = (h ^ (b + 97)) * p
-      if k > 2 { x = x * m + c; b = (x >> 24) & 15; key = key | (b << 2); h = (h ^ (b + 97)) * p }
-    }
-    let _ = tab.inc(key)
+fn fill(x0: U32, inout buf: List[U64], m: USize) -> U32 {
+  let a = 1664525u32; let c = 1013904223u32; s := x0
+  for j in m {
+    s *= a += c; let k = s >> 30
+    s *= a += c; w := ch(s) << 56; s *= a += c; w = w | ch(s) << 48; s *= a += c; w = w | ch(s) << 40
+    if k > 0 { s *= a += c; w = w | ch(s) << 32 }
+    if k > 1 { s *= a += c; w = w | ch(s) << 24 }
+    if k > 2 { s *= a += c; w = w | ch(s) << 16 }
+    buf[j] = w
   }
-  for i in #c3 { r := c3[i]; if r > 0 { k := to_u32(i) << 14; tab.add(k, r) } }
-  for (k, r) in tab.most_common(10) { total = total * 31 + fnv(k, p) + r }
-  to_int(total)
+  s
 }
+
+@overflow(wrap)
+pub run(seed, n) = x := raw(seed); let un = u(n); tab := ShortWordCounter.with_capacity(un); buf := List.filled(256, 0u64); i := 0usize; while i < un { let m = un - i < 256 ? un - i : 256; if m < 256 { buf.truncate(m) }; x = fill(x, inout buf, m); tab.update(buf); i += m }; total := 0u32; let ps = tab.top_fnv(10); for p in ps { let r = raw(p); total = total * 31 + raw(p >> 32) + r }; total as Int

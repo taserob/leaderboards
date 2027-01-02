@@ -1,38 +1,14 @@
-use arena.kit (lcg32)
-use std.rt (rotl, to_int, to_u32, to_usize)
+use arena.kit (raw, roll, rot)
 
-struct Shape {
-  kind: U32
-  state: U32
-}
-
-impl Shape {
-  // Select this object's state and return value by kind.
+struct S { k: U32; s: U32 }
+impl S {
   @inline(always) @overflow(wrap)
   fn hit(inout self, x: U32) -> U32 {
-    let s = self.state
-    let k = to_usize(self.kind)
-    let add = s + x
-    let scale = (s ^ x) * 31
-    let turn = rotl(s, 5) + x
-    let count = s + 1
-    let mix = add ^ (s >> 7)
-    let states = [add, scale, turn, count, mix]
-    let values = [add >> 3, scale >> 5, turn, count * x, mix >> 1]
-    self.state = states[k]
-    values[k]
+    let s = self.s; let k = self.k as USize; let a = s + x; let b = (s ^ x) * 31; let t = rot(s, 5) + x; let c = s + 1; m := a ^ s >> 7
+    let st = [a, b, t, c, m]; let vs = [a >> 3, b >> 5, t, c * x, m >> 1]
+    self.s = st[k]; vs[k]
   }
 }
 
 @overflow(wrap)
-pub fn run(seed: Int, steps: Int) -> Int {
-  x := to_u32(seed)
-  all := [Shape(kind: 0, state: 0); 1024]
-  for i in 1024usize {
-    x = lcg32(x)
-    all[i] = Shape(kind: x % 5, state: x)
-  }
-  for _ in steps x = lcg32(x) ^ all[to_usize((x >> 12) & 1023)].hit(x)
-  for i in 1024usize x = x * 33 + all[i].hit(1)
-  to_int(x)
-}
+pub run(seed, steps) = x := raw(seed); v := [S(k: 0, s: 0); 1024]; for i in #v { x = roll(x); v[i] = S(k: x % 5, s: x) }; for _ in steps x = roll(x) ^ v[(x >> 12 & 1023) as USize].hit(x); for i in #v x = x * 33 + v[i].hit(1); x as Int

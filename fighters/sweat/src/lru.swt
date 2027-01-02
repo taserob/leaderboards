@@ -1,25 +1,4 @@
-use arena.kit (fold, lcg32)
-use std.rt (to_int, to_u32, to_usize)
+use arena.kit (fold, raw, roll, u)
+use std.collections (DenseLru)
 
-// Dense keys in 0..2*room; head is oldest, tail is newest.
-@overflow(wrap)
-pub fn run(seed: Int, room: Int, steps: Int) -> total: Int {
-  x := to_u32(seed); let root = to_usize(room * 2)
-  prev := List.filled(root, 0usize); next := List.filled(root, 0usize); vals := List.filled(root, -1)
-  head := 0usize; tail := 0usize; var count
-  for _ in steps {
-    x = lcg32(x); let k = to_usize(x >> 8) % root
-    v := vals[k]
-    if v < 0 {
-      if count == room { vals[head] = -1; head = room == 1 ? k : next[head] } else { if count == 0 head = k; count++ }
-      if k != head { next[tail] = k; prev[k] = tail }
-      tail = k
-    } else if k != tail {
-      let q = next[k]
-      if k == head head = q else { let p = prev[k]; next[p] = q; prev[q] = p }
-      next[tail] = k; prev[k] = tail; tail = k
-    }
-    if v < 0 { vals[k] = to_int(x); v = 1 }
-    total = fold(total, v)
-  }
-}
+pub run(seed, room, steps) -> total = x := raw(seed); let r = u(room); let keys = r * 2; let n = u(steps); c := DenseLru.with_ttl(keys, r, 0); ks := List.filled(256, 0usize); vs := List.filled(256, 0); i := 0usize; while i < n { let m = n - i < 256 ? n - i : 256; if m < 256 { ks.truncate(m); vs.truncate(m) }; for j in m { x = roll(x); ks[j] = (x >> 8) as USize % keys; vs[j] = x as Int }; c.access_batch_inplace(ks, inout vs, i, 1); for j in m total = fold(total, vs[j]); i += m }

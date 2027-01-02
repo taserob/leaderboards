@@ -1,13 +1,5 @@
-use arena.kit (dice, fnv_bytes, fold)
+use arena.kit (dice, fold, hash)
 use std.bigint (BigInt)
 use std.rt (to_u64)
 
-pub fn run(seed: Int, n: Int, rounds: Int) -> total: Int {
-  d := dice(seed)
-  for _ in rounds {
-    let a = BigInt.product_u64([to_u64(d.roll() | 1) for _ in n])
-    b := BigInt.product_u64([to_u64(d.roll() | 1) for _ in n])
-    b.add_u64_assign(1u64)
-    total = fold(total, fnv_bytes((a * b).to_decimal_bytes()))
-  }
-}
+pub run(seed, n, rounds) -> total = d := dice(seed); for _ in rounds { let a = BigInt.product_u64([to_u64(d.roll() | 1) for _ in n]); b := BigInt.product_u64([to_u64(d.roll() | 1) for _ in n]); b.add_u64_assign(1u64); total = fold(total, hash((a * b).to_decimal_bytes())) }
