@@ -2,35 +2,21 @@ use arena.kit (Dice, dice, hash, u)
 use std.collections (ByteWriter)
 use std.strings (render_markdown)
 
-fn put_run(inout d: Dice, inout s: ByteWriter, pre: U64, plen: USize) {
-  s.push_le_bytes(pre, plen)
-  for i in 3 + d.hi(29) {
-    if i > 0 { s.push_byte(32) }
-    let k = d.hi(28)
-    if k < 2 {
-      let qw = k == 0 ? 0x2a2au64 : 0x60u64; let ql = k == 0 ? 2usize : 1usize
-      s.push_le_bytes(qw, ql); d.put(inout s); s.push_le_bytes(qw, ql)
-    } else if k < 4 { s.push_byte(k == 2 ? 60 : 38) } else { d.put(inout s) }
+struct Doc { d: Dice; s: ByteWriter }
+impl Doc {
+  fn r(inout self, n: Int) -> Int { self.d.hi(n) }
+  fn t(inout self, v: String) { self.s.push_str(v) }
+  fn put(inout self, pre: String, post: String) {
+    self.t(pre)
+    for i in 3 + self.r(29) {
+      if i > 0 { self.s.push_byte(32) }
+      let k = self.r(28)
+      if k < 2 { let q = k == 0 ? "**" : "`"; self.t(q); self.d.put(inout self.s); self.t(q) }
+      else if k < 4 { self.s.push_byte(k == 2 ? 60 : 38) }
+      else { self.d.put(inout self.s) }
+    }
+    self.t(post)
   }
 }
 
-pub fn run(seed: Int, blocks: Int) -> Int {
-  d := dice(seed); s := ByteWriter.with_capacity(u(blocks) * 32)
-  for b in blocks {
-    if b > 0 { s.push_byte(10) }
-    match d.hi(29) {
-      0 {
-        match d.hi(30) % 3 {
-          0 { put_run(inout d, inout s, 0x2023u64, 2) }
-          1 { put_run(inout d, inout s, 0x202323u64, 3) }
-          _ { put_run(inout d, inout s, 0x20232323u64, 4) }
-        }
-      }
-      1 | 2 | 3 { put_run(inout d, inout s, 0x202du64, 2) }
-      4 { }
-      5 { for _ in 2 + d.hi(31) { put_run(inout d, inout s, 0x207cu64, 2); s.push_byte(32) }; s.push_byte(124) }
-      _ { put_run(inout d, inout s, 0, 0) }
-    }
-  }
-  hash(render_markdown(s.into_bytes()))
-}
+pub run(seed, blocks) = g := Doc(d: dice(seed), s: ByteWriter.with_capacity(u(blocks) * 32)); for b in blocks { if b > 0 { g.s.push_byte(10) }; match g.r(29) { 0 { g.put(["# ", "## ", "### "][u(g.r(30) % 3)], "") } 1 | 2 | 3 { g.put("- ", "") } 4 { } 5 { for _ in 2 + g.r(31) { g.put("| ", " ") }; g.t("|") } _ { g.put("", "") } } }; hash(render_markdown(g.s.into_bytes()))
